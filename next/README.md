@@ -1,0 +1,39 @@
+# MindVault local app
+
+The React/Vite + FastAPI application in this folder is the current MindVault app. The old Python prototype in `../app/` is retired; do not start it.
+
+## What stays local
+
+- Screenshot originals, OCR, PostgreSQL metadata, embeddings, and Ollama inference stay on the Mac.
+- PostgreSQL 17 and its `vector` and `pg_pinecone` extensions listen on `127.0.0.1:55432` only.
+- The owner password hash, signed-session key, and local TLS certificate authority are stored under `.mindvault-next/` with owner-only file permissions.
+- Safari access is limited to the Mac's Wi-Fi address and requires HTTPS and owner sign-in. This setup is for the same home Wi-Fi only. Do not configure router port forwarding or public deployment.
+
+## First-time setup
+
+Prerequisites: macOS, Docker Desktop, Node.js, Python 3.11+, OpenSSL, Tesseract, and optionally Ollama.
+
+1. From `next/`, start PostgreSQL: `docker compose up -d db`.
+2. From `next/api/`, create and activate `.venv`, then install `requirements.txt` if needed.
+3. From `next/web/`, run `npm install` if needed, then `npm run build`. FastAPI serves the built interface and API from one HTTPS origin.
+4. Configure the local owner password: from `next/api/`, run `.venv/bin/python -m app.auth_cli set-password`. Use at least 14 characters. To change it later, rerun the command; this invalidates existing sessions.
+5. From the project root, run `bash next/scripts/prepare-iphone-https.sh`. It creates a local CA and Mac server certificate, derives the Mac's Bonjour name and Wi-Fi address, and writes local host settings to ignored file `next/.env.local-network`.
+6. Trust the generated `.mindvault-next/certs/mindvault-local-ca.cer` on the Mac and iPhone. AirDrop the certificate to iPhone, install the downloaded profile, then enable full trust in **Settings → General → About → Certificate Trust Settings**. In macOS Keychain Access, add the same certificate to the login keychain and set it to Always Trust. Never share the CA private key.
+7. Run `bash next/scripts/run-local-network.sh` from the project root. On both devices, open `https://<Mac Bonjour name>.local:8443` and sign in.
+
+Reserve the Mac's Wi-Fi address in the router if available. If its Wi-Fi address changes, rerun the certificate setup script. The local-network script binds only to the detected Wi-Fi interface address; if macOS asks about network access, allow MindVault on the private home network only.
+
+## Local development
+
+For UI iteration, run Vite from `next/web/` with `npm run dev`, and run FastAPI from `next/api/` with `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000`. The Vite proxy targets the local API. Use the HTTPS local-network mode for authenticated end-to-end use; its secure session cookie is not sent over plain HTTP.
+
+## Tests and build
+
+- API tests: from `next/api/`, `.venv/bin/python -m unittest discover -s tests -v`.
+- Web production build: from `next/web/`, `npm run build`.
+
+## Data and recovery boundaries
+
+This is a single-user learning prototype. Local files and the PostgreSQL volume are not encrypted by this app. There is no backup/recovery workflow, sync, remote access, native iPhone capture, or production security review. Back up the Mac and database volume using a method you trust before treating this as the only copy of important material.
+
+The earlier Layer 1 import script remains available at `api/import_legacy.py`. Run it only after backing up the local database and originals.

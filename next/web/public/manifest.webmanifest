@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "MindVault",
+  "short_name": "MindVault",
+  "description": "A private home for the screenshots and ideas you want to remember.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f9fd",
+  "theme_color": "#f7f9fd",
+  "icons": [
+    { "src": "/icons/mindvault.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
