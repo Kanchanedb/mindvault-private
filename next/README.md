@@ -25,7 +25,9 @@ Reserve the Mac's Wi-Fi address in the router if available. If its Wi-Fi address
 
 ## Local development
 
-For UI iteration, run Vite from `next/web/` with `npm run dev`, and run FastAPI from `next/api/` with `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000`. The Vite proxy targets the local API. Use the HTTPS local-network mode for authenticated end-to-end use; its secure session cookie is not sent over plain HTTP.
+For UI iteration, run Vite from `next/web/` with `npm run dev`. After the local HTTPS setup has created `next/.env.local-network`, Vite reads the Mac's LAN address and proxies API calls to the same FastAPI process on port `8443` that serves Safari and iPhone. Start it with `bash next/scripts/run-local-network.sh` from the project root. This keeps both interfaces on one API process; restarting that script updates both.
+
+If the local HTTPS setup has not been completed, Vite falls back to `http://127.0.0.1:8000`; in that mode, start FastAPI from `next/api/` with `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000`. Do not run both API modes as separate development backends. After changing API code, restart the API process that Vite is currently proxying to. For the configured HTTPS mode, this is the process on port `8443`.
 
 ## Tests and build
 

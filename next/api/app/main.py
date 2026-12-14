@@ -197,7 +197,13 @@ def create_category(request: CreateCategory):
 @app.get("/api/goals")
 def list_goals():
     with connect() as connection:
-        rows = connection.execute("SELECT id, name, kind FROM goals ORDER BY kind, lower(name)").fetchall()
+        rows = connection.execute("""
+            SELECT g.id, g.name, g.kind, COUNT(s.id)::int AS screenshot_count
+            FROM goals g
+            LEFT JOIN screenshots s ON s.goal_id = g.id
+            GROUP BY g.id
+            ORDER BY g.kind, lower(g.name)
+        """).fetchall()
     return {"items": [{**row, "id": str(row["id"])} for row in rows]}
 
 
@@ -216,7 +222,7 @@ def create_goal(request: CreateGoal):
     return row
 
 
-def list_asset_page(q: str = "", page: int = 1, category: str = "all", sort_by: str = "newest") -> dict:
+def list_asset_page(q: str = "", page: int = 1, category: str = "all", sort_by: str = "newest", goal_id: uuid.UUID | None = None) -> dict:
     page = max(1, page)
     if category != "all" and len(category) > 80:
         raise HTTPException(422, "Category filter is too long.")
@@ -232,6 +238,8 @@ def list_asset_page(q: str = "", page: int = 1, category: str = "all", sort_by: 
         rows = hybrid_search(q.strip(), limit=max(1, summary["total_count"]))
         if category != "all":
             rows = [row for row in rows if row.get("category") == category]
+        if goal_id:
+            rows = [row for row in rows if str(row.get("goal_id") or "") == str(goal_id)]
         if sort_by == "title":
             rows.sort(key=lambda row: (row.get("title") or row["original_name"]).casefold())
         elif sort_by == "newest":
@@ -241,7 +249,15 @@ def list_asset_page(q: str = "", page: int = 1, category: str = "all", sort_by: 
         matching_count = len(rows)
         rows = rows[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]
     else:
-        where = "WHERE category = %s" if category != "all" else ""
+        conditions = []
+        params = []
+        if category != "all":
+            conditions.append("s.category = %s")
+            params.append(category)
+        if goal_id:
+            conditions.append("s.goal_id = %s")
+            params.append(goal_id)
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         order = {
             "newest": "s.imported_at DESC",
             "oldest": "s.imported_at ASC",
@@ -249,7 +265,7 @@ def list_asset_page(q: str = "", page: int = 1, category: str = "all", sort_by: 
             "relevance": "s.imported_at DESC",
         }[sort_by]
         with connect() as connection:
-            count_row = connection.execute(f"SELECT COUNT(*) AS count FROM screenshots {where}", (category,) if category != "all" else ()).fetchone()
+            count_row = connection.execute(f"SELECT COUNT(*) AS count FROM screenshots s {where}", tuple(params)).fetchone()
             matching_count = count_row["count"]
             rows = connection.execute(f"""
                 SELECT s.id, s.title, s.original_name, s.stored_name, s.media_type, s.byte_size, s.imported_at,
@@ -257,7 +273,7 @@ def list_asset_page(q: str = "", page: int = 1, category: str = "all", sort_by: 
                        s.text_status, s.category, s.tags, s.review_status, s.embedding_status
                 FROM screenshots s LEFT JOIN goals g ON g.id=s.goal_id
                 {where} ORDER BY {order} LIMIT %s OFFSET %s
-            """, ((category, PAGE_SIZE, (page - 1) * PAGE_SIZE) if category != "all" else (PAGE_SIZE, (page - 1) * PAGE_SIZE))).fetchall()
+            """, (*params, PAGE_SIZE, (page - 1) * PAGE_SIZE)).fetchall()
     return {
         "items": [screenshot_row(row) for row in rows],
         "total_count": matching_count,
@@ -275,8 +291,9 @@ def list_assets(
     page: int = Query(default=1, ge=1, le=100_000),
     category: str = Query(default="all", max_length=80),
     sort_by: str = Query(default="newest"),
+    goal_id: uuid.UUID | None = Query(default=None),
 ):
-    return list_asset_page(q, page, category, sort_by)
+    return list_asset_page(q, page, category, sort_by, goal_id)
 
 
 @app.get("/api/search")
@@ -285,8 +302,9 @@ def search(
     page: int = Query(default=1, ge=1, le=100_000),
     category: str = Query(default="all", max_length=80),
     sort_by: str = Query(default="relevance"),
+    goal_id: uuid.UUID | None = Query(default=None),
 ):
-    return list_asset_page(q, page, category, sort_by)
+    return list_asset_page(q, page, category, sort_by, goal_id)
 
 
 @app.post("/api/assets")

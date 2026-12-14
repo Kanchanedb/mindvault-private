@@ -31,6 +31,12 @@ function excerptFromText(text, title) {
   return excerpt.length > 190 ? `${excerpt.slice(0, 187).trimEnd()}…` : excerpt
 }
 
+function reviewStatus(status) {
+  if (status === 'confirmed') return { label: 'Reviewed by you', description: 'You saved this screenshot from the review editor.' }
+  if (status === 'suggested') return { label: 'Check category', description: 'MindVault suggested this category from OCR text using local keyword rules.' }
+  return { label: 'Needs a category', description: 'No category matched the OCR text. Choose one if useful, or leave it Unsorted.' }
+}
+
 function ScreenshotCitation({ source, index }) {
   const [open, setOpen] = useState(false)
   const dialogRef = useRef(null)
@@ -76,7 +82,7 @@ function MatchIndicator({ asset }) {
   </div>
 }
 
-function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCreateCategory, onSave, onDelete, onRetryOcr, onRetryEmbedding }) {
+function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCreateCategory, onCreateGoal, onSave, onDelete, onRetryOcr, onRetryEmbedding }) {
   const initialTitle = asset.title?.trim() || titleFromText(asset.extracted_text || '', asset.original_name)
   const [title, setTitle] = useState(initialTitle)
   const [text, setText] = useState(asset.extracted_text || '')
@@ -91,6 +97,11 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCre
   const [newCategory, setNewCategory] = useState('')
   const [categoryError, setCategoryError] = useState('')
   const [creatingCategory, setCreatingCategory] = useState(false)
+  const [creatingLinkedGoal, setCreatingLinkedGoal] = useState(false)
+  const [linkedGoalName, setLinkedGoalName] = useState('')
+  const [linkedGoalKind, setLinkedGoalKind] = useState('goal')
+  const [linkedGoalError, setLinkedGoalError] = useState('')
+  const [savingLinkedGoal, setSavingLinkedGoal] = useState(false)
   const previewRef = useRef(null)
   const excerpt = excerptFromText(text, title)
   const textStatus = text.trim()
@@ -141,18 +152,35 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCre
     }
   }
 
+  async function addLinkedGoal() {
+    const name = linkedGoalName.trim()
+    if (!name || savingLinkedGoal) return
+    setSavingLinkedGoal(true)
+    setLinkedGoalError('')
+    try {
+      const item = await onCreateGoal(name, linkedGoalKind)
+      setGoalId(item.id)
+      setLinkedGoalName('')
+      setCreatingLinkedGoal(false)
+    } catch (error) {
+      setLinkedGoalError(error.message)
+    } finally {
+      setSavingLinkedGoal(false)
+    }
+  }
+
   return <article className="asset-card">
     <div className="asset-summary">
       <div className="asset-image-wrap"><button className="image-preview-button" type="button" aria-label={`View screenshot: ${title}`} onClick={() => setPreviewOpen(true)}><img src={`/api/assets/${asset.id}/image`} alt="" loading="lazy" /><span className="preview-hint">View full size</span></button></div>
       <div className="asset-summary-copy">
-        <div className="asset-summary-meta"><span className="category-badge">{asset.category || 'Unsorted'}</span><span className="ocr-state">{textStatus}</span><span className={`review-state ${asset.review_status || 'needs_review'}`}>{asset.review_status === 'confirmed' ? 'Reviewed' : asset.review_status === 'suggested' ? 'Suggested · review' : 'Needs review'}</span>{Boolean(text.trim()) && asset.embedding_status !== 'ready' && <span className="embedding-state">Semantic index unavailable</span>}</div>
+        <div className="asset-summary-meta"><span className="category-badge">{asset.category || 'Unsorted'}</span><span className="ocr-state">{textStatus}</span><span className={`review-state ${asset.review_status || 'needs_review'}`} title={reviewStatus(asset.review_status).description}>{reviewStatus(asset.review_status).label}</span>{Boolean(text.trim()) && asset.embedding_status !== 'ready' && <span className="embedding-state">Semantic index unavailable</span>}</div>
         <h3>{title}</h3>
         <p className="asset-excerpt">{excerpt}</p>
         {showMatchIndicator && <MatchIndicator asset={asset} />}
         {(asset.why_saved || asset.goal_name) && <div className="asset-personal-context">{asset.why_saved && <p><b>Your note:</b> {asset.why_saved}</p>}{asset.goal_name && <span>Linked {asset.goal_kind || 'goal/project'}: {asset.goal_name}</span>}</div>}
         <p className="asset-filename">File: {asset.original_name}</p>
         <button className="quiet-button review-button" type="button" aria-expanded={expanded} aria-controls={`editor-${asset.id}`} onClick={() => setExpanded(open => !open)}>
-          {expanded ? 'Close' : 'Edit extracted text'}
+          {expanded ? 'Close editor' : asset.review_status === 'confirmed' ? 'Edit details' : 'Review screenshot'}
         </button>
       </div>
     </div>
@@ -184,15 +212,27 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCre
         <label htmlFor={`tags-${asset.id}`}>Tags
           <input id={`tags-${asset.id}`} value={tags} onChange={event => setTags(event.target.value)} placeholder="Separate tags with commas" />
         </label>
-        <label htmlFor={`goal-${asset.id}`}>Link to a goal or project
-          <select id={`goal-${asset.id}`} value={goalId} onChange={event => setGoalId(event.target.value)}>
+        <div className="goal-link-control">
+          <label htmlFor={`goal-${asset.id}`}>Link to a goal or project
+          <select id={`goal-${asset.id}`} value={creatingLinkedGoal ? '__create__' : goalId} onChange={event => {
+            if (event.target.value === '__create__') setCreatingLinkedGoal(true)
+            else { setGoalId(event.target.value); setCreatingLinkedGoal(false); setLinkedGoalError('') }
+          }}>
             <option value="">No link</option>
             {goals.map(item => <option key={item.id} value={item.id}>{item.kind === 'goal' ? 'Goal' : 'Project'} · {item.name}</option>)}
-          </select>
-        </label>
+            <option value="__create__">＋ Create a goal or project…</option>
+          </select></label>
+          {creatingLinkedGoal && <div className="goal-inline-create">
+            <select aria-label="New item type" value={linkedGoalKind} onChange={event => setLinkedGoalKind(event.target.value)}><option value="goal">Goal</option><option value="project">Project</option></select>
+            <input aria-label="New goal or project name" value={linkedGoalName} onChange={event => setLinkedGoalName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addLinkedGoal() } }} placeholder="Name your goal or project" maxLength={120} autoFocus />
+            <button className="quiet-button" type="button" onClick={addLinkedGoal} disabled={!linkedGoalName.trim() || savingLinkedGoal}>{savingLinkedGoal ? 'Creating…' : 'Create'}</button>
+            <button className="plain-button" type="button" onClick={() => { setCreatingLinkedGoal(false); setLinkedGoalError('') }}>Cancel</button>
+            {linkedGoalError && <p role="alert">{linkedGoalError}</p>}
+          </div>}
+        </div>
       </div>
       <div className="asset-actions">
-        <button className="primary-button" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save & Close'}</button>
+        <button className="primary-button" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save & mark reviewed'}</button>
         {!text && <button className="quiet-button" onClick={retryOcr} disabled={saving}>{saving ? 'Reading…' : 'Retry local OCR'}</button>}
         {Boolean(text.trim()) && asset.embedding_status !== 'ready' && <button className="quiet-button" onClick={() => onRetryEmbedding(asset.id)} disabled={saving}>Retry local semantic indexing</button>}
         <button className="danger-button" onClick={remove} disabled={saving}>Delete Screenshot</button>
@@ -221,7 +261,7 @@ function SignIn({ configured, onLogin }) {
     finally { setBusy(false) }
   }
   return <main className="signin-shell"><form className="signin-card" onSubmit={submit}>
-    <span className="brand-mark">m</span><span className="micro">YOUR PRIVATE LIBRARY</span><h1>{configured ? 'Welcome back.' : 'Set up MindVault.'}</h1>
+    <img className="brand-symbol" src="/icons/mindvault-512.png" alt="MindVault" /><span className="micro">YOUR PRIVATE LIBRARY</span><h1>{configured ? 'Welcome back.' : 'Set up MindVault.'}</h1>
     {configured ? <><p>Sign in to open the screenshots stored on this Mac.</p><label htmlFor="mindvault-password">Owner password</label><input id="mindvault-password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required />
       {error && <p className="signin-error" role="alert">{error}</p>}<button className="primary-button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></> : <><p>Before opening the local network app, set an owner password in Terminal:</p><code>cd mindvault/next/api<br />.venv/bin/python -m app.auth_cli set-password</code><p>Choose at least 14 characters. The password hash stays on this Mac.</p></>}
     <small>MindVault keeps your screenshots and local model data on this Mac.</small>
@@ -239,6 +279,8 @@ export default function App() {
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [sortOrder, setSortOrder] = useState('newest')
   const [page, setPage] = useState(1)
+  const [selectedGoalId, setSelectedGoalId] = useState('')
+  const [showGoalForm, setShowGoalForm] = useState(false)
   const [showCategoryForm, setShowCategoryForm] = useState(false)
   const [newLibraryCategory, setNewLibraryCategory] = useState('')
   const [libraryCategoryError, setLibraryCategoryError] = useState('')
@@ -255,28 +297,34 @@ export default function App() {
   const [goalError, setGoalError] = useState('')
   const uploadRef = useRef(null)
   const captureDialogRef = useRef(null)
+  const assetLoadSequence = useRef(0)
   const total = librarySummary.library_total_count
   const categoryCount = librarySummary.category_count
   const visibleAssets = assets
+  const selectedGoal = goals.find(item => item.id === selectedGoalId)
   const insightDismissed = insight?.state === 'dismissed'
   const insightSaved = insight?.state === 'saved'
 
-  async function loadAssets(search = query, requestedPage = page, requestedCategory = categoryFilter, requestedSort = sortOrder) {
+  async function loadAssets(search = query, requestedPage = page, requestedCategory = categoryFilter, requestedSort = sortOrder, requestedGoalId = selectedGoalId) {
+    const requestSequence = ++assetLoadSequence.current
     const params = new URLSearchParams({ page: String(requestedPage), category: requestedCategory, sort_by: requestedSort })
     if (search) params.set('q', search)
+    if (requestedGoalId) params.set('goal_id', requestedGoalId)
     const result = await api(`/api/assets?${params.toString()}`)
+    if (requestSequence !== assetLoadSequence.current) return
     setAssets(result.items)
     setLibrarySummary(result)
   }
 
   function navigate(nextView) {
     setView(nextView)
-    if (nextView === 'home') {
+    if (nextView === 'home' || nextView === 'library') {
       setQuery('')
       setCategoryFilter('all')
       setSortOrder('newest')
       setPage(1)
-      loadAssets('', 1, 'all', 'newest').catch(error => setNotice(error.message))
+      setSelectedGoalId('')
+      loadAssets('', 1, 'all', 'newest', '').catch(error => setNotice(error.message))
     }
   }
 
@@ -290,17 +338,32 @@ export default function App() {
     setGoals(result.items)
   }
 
-  async function createGoal() {
+  async function createGoalRecord(name, kind = 'goal') {
+    const cleanedName = name.trim()
+    if (!cleanedName) throw new Error('Enter a name first.')
+    const result = await api('/api/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: cleanedName, kind }) })
+    await loadGoals()
+    setNotice(result.created ? `${kind === 'goal' ? 'Goal' : 'Project'} created.` : `Using ${result.kind}: ${result.name}`)
+    return result
+  }
+
+  async function createGoal(kind = newGoalKind) {
     const name = newGoalName.trim()
     if (!name) return
     setGoalError('')
     try {
-      const result = await api('/api/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, kind: newGoalKind }) })
-      await loadGoals()
-      setCaptureGoal(result.id)
+      const result = await createGoalRecord(name, kind)
+      if (captureOpen) setCaptureGoal(result.id)
       setNewGoalName('')
-      setNotice(result.created ? `${newGoalKind === 'goal' ? 'Goal' : 'Project'} created.` : `Using ${result.kind}: ${result.name}`)
+      setShowGoalForm(false)
     } catch (error) { setGoalError(error.message) }
+  }
+
+  function openGoalForm(kind) {
+    setNewGoalKind(kind)
+    setNewGoalName('')
+    setGoalError('')
+    setShowGoalForm(true)
   }
 
   async function createCategory(name) {
@@ -370,7 +433,7 @@ export default function App() {
     if (authState !== 'signed-in') return undefined
     const timer = setTimeout(() => loadAssets(query).catch(error => setNotice(error.message)), 180)
     return () => clearTimeout(timer)
-  }, [query, categoryFilter, sortOrder, page, authState])
+  }, [query, categoryFilter, sortOrder, page, selectedGoalId, authState])
 
   function startCapture() {
     setCaptureWhy('')
@@ -482,7 +545,7 @@ export default function App() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <a className="brand" href="#home" onClick={() => navigate('home')}><span className="brand-mark">m</span><span>mindvault<small>YOUR IDEAS, CONNECTED</small></span></a>
+      <a className="brand" href="#home" onClick={() => navigate('home')}><img className="brand-symbol" src="/icons/mindvault-512.png" alt="" /><span>mindvault<small>YOUR IDEAS, CONNECTED</small></span></a>
       <div className="nav-label">YOUR SPACE</div>
       <nav>
         <button className={view === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('home')}><span>⌂</span> Home</button>
@@ -514,7 +577,7 @@ export default function App() {
       {view === 'home' && <>
         <section className="hero">
           <div><span className="micro">YOUR IDEAS, KEPT CLOSE</span><h2>Save a screenshot.<br /><em>Find it when you need it.</em></h2><p>Choose the screenshots you want to keep. MindVault stores them on this Mac, reads their text, and makes them searchable.</p><button className="text-button" onClick={() => navigate('library')}>Browse your screenshots <span>→</span></button></div>
-          <div className="hero-orbit"><span>✳</span><i /><i /><i /></div>
+          <img className="hero-orbit" src="/icons/mindvault.svg" width="180" height="180" alt="" />
         </section>
         <section className="stat-row"><div><strong>{total}</strong><span>screenshots saved</span></div><div><strong>{categoryCount}</strong><span>categories in use</span></div><div><strong>Local</strong><span>your library stays here</span></div></section>
         <section className="insight-card"><div className="insight-symbol">✧</div><div className="insight-copy"><span className="micro">POSSIBLE CONNECTION</span><p>{insightDismissed ? 'You dismissed this connection.' : insightSaved ? 'Saved to your ideas for later.' : insight?.message || 'Looking for a connection between saved screenshots…'}</p>{!insightDismissed && insight?.sources?.length > 0 && <div className="source-row">{insight.sources.map((source, index) => <span key={source.id}><b>[{index + 1}]</b> {source.original_name}<small>{source.excerpt}</small></span>)}</div>}</div><div className="insight-actions">{insight?.sources?.length > 0 && !insightDismissed && <><button className="quiet-button" onClick={() => saveInsightFeedback('saved')}>{insightSaved ? 'Saved' : 'Save idea'}</button><button className="quiet-button" onClick={() => saveInsightFeedback('dismissed')}>Dismiss</button></>}<button className="primary-button" onClick={loadInsight}>Refresh</button></div></section>
@@ -528,17 +591,44 @@ export default function App() {
           <div className="search-box"><span>⌕</span><input aria-label="Search screenshots" value={query} onChange={event => { const value = event.target.value; setQuery(value); setPage(1); setSortOrder(value.trim() ? 'relevance' : 'newest') }} placeholder="Search text, notes, filenames, tags…" />{query && <button className="search-clear" type="button" aria-label="Clear search" onClick={() => { setQuery(''); setPage(1); setSortOrder('newest') }}>×</button>}</div>
         </div>
         <div className="library-filterbar">
-          <label>Category<select value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setPage(1) }}><option value="all">All categories</option>{categories.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+          <label className="library-filter category-filter"><span>Category</span><select value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setPage(1) }}><option value="all">All categories</option>{categories.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+          <label className="library-filter goal-filter"><span>Goal or project</span><select aria-label="Filter by goal or project" value={selectedGoalId} onChange={event => { setSelectedGoalId(event.target.value); setPage(1) }}><option value="">All goals and projects</option><optgroup label="Goals">{goals.filter(item => item.kind === 'goal').map(item => <option key={item.id} value={item.id}>{item.name} · {item.screenshot_count}</option>)}</optgroup><optgroup label="Projects">{goals.filter(item => item.kind === 'project').map(item => <option key={item.id} value={item.id}>{item.name} · {item.screenshot_count}</option>)}</optgroup></select></label>
           <label>Sort by<select value={sortOrder} onChange={event => { setSortOrder(event.target.value); setPage(1) }}>{query && <option value="relevance">Most relevant</option>}<option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="title">Title A–Z</option></select></label>
-          <button className="quiet-button" type="button" onClick={() => { setShowCategoryForm(open => !open); setLibraryCategoryError('') }}>{showCategoryForm ? 'Close category form' : '＋ Add category'}</button>
+          <button className="quiet-button category-action" type="button" onClick={() => { setShowCategoryForm(open => !open); setLibraryCategoryError('') }}>{showCategoryForm ? 'Close category form' : '＋ Add category'}</button>
+          <button className="quiet-button goal-action" type="button" onClick={() => openGoalForm('goal')}>＋ Add goal</button>
+          <button className="quiet-button project-action" type="button" onClick={() => openGoalForm('project')}>＋ Add project</button>
         </div>
+        <details className="review-guide">
+          <summary>What do the review labels mean?</summary>
+          <div>
+            <p>These are workflow statuses, not tags you added. MindVault reads screenshot text locally and uses simple keyword rules to suggest a category.</p>
+            <ul>
+              <li><b>Check category</b> — confirm or change the suggested category and OCR text.</li>
+              <li><b>Needs a category</b> — no category matched; choose one if useful, or leave it Unsorted.</li>
+              <li><b>Reviewed by you</b> — you saved the screenshot from the review editor.</li>
+            </ul>
+            <p>Open <b>Review screenshot</b>, check the extracted text and category, then choose <b>Save &amp; mark reviewed</b>.</p>
+          </div>
+        </details>
+        {showGoalForm && <form className="goal-create-form" onSubmit={event => { event.preventDefault(); createGoal(newGoalKind) }}>
+          <label htmlFor="goal-name">{newGoalKind === 'goal' ? 'New goal' : 'New project'}<input id="goal-name" value={newGoalName} onChange={event => setNewGoalName(event.target.value)} placeholder={newGoalKind === 'goal' ? 'e.g. Build a consistent exercise habit' : 'e.g. Kitchen renovation'} maxLength={120} autoFocus /></label>
+          <button className="primary-button" type="submit" disabled={!newGoalName.trim()}>{newGoalKind === 'goal' ? 'Create goal' : 'Create project'}</button>
+          <button className="plain-button" type="button" onClick={() => { setShowGoalForm(false); setGoalError('') }}>Cancel</button>
+          {goalError && <p role="alert">{goalError}</p>}
+        </form>}
+        {selectedGoal && <div className="active-goal-filter"><span>Filtering by {selectedGoal.kind}: <b>{selectedGoal.name}</b></span><button className="plain-button" type="button" onClick={() => { setSelectedGoalId(''); setPage(1) }}>Clear filter</button></div>}
         {showCategoryForm && <form className="library-category-form" onSubmit={addLibraryCategory}><label htmlFor="library-category-name">New category name</label><input id="library-category-name" value={newLibraryCategory} onChange={event => setNewLibraryCategory(event.target.value)} placeholder="e.g. Health & wellbeing" maxLength={80} autoFocus /><button className="primary-button" type="submit" disabled={!newLibraryCategory.trim()}>Add category</button><button className="plain-button" type="button" onClick={() => setShowCategoryForm(false)}>Cancel</button>{libraryCategoryError && <p role="alert">{libraryCategoryError}</p>}</form>}
-        {visibleAssets.length ? <div className="asset-grid">{visibleAssets.map(asset => <AssetCard key={asset.id} asset={asset} categories={categories} goals={goals} showMatchIndicator={Boolean(query.trim())} onCreateCategory={createCategory} onSave={saveAsset} onDelete={deleteAsset} onRetryOcr={retryOcr} onRetryEmbedding={retryEmbedding} />)}</div> : <div className="empty-state"><span>▧</span><h3>{query.trim() ? 'No close matches' : categoryFilter !== 'all' ? 'No screenshots match this category' : 'Your library is ready for its first idea'}</h3><p>{query.trim() ? 'No screenshot matched those words or was semantically close enough. Try a different phrase.' : categoryFilter !== 'all' ? 'Try another category or show all categories.' : 'Choose screenshots you want to keep and MindVault will make their text searchable.'}</p>{query.trim() || categoryFilter !== 'all' ? <button className="quiet-button" onClick={() => { setQuery(''); setCategoryFilter('all'); setSortOrder('newest'); setPage(1) }}>Clear filters</button> : <button className="primary-button" onClick={startCapture}>＋ Add screenshots</button>}</div>}
+        {visibleAssets.length ? <div className="asset-grid">{visibleAssets.map(asset => <AssetCard key={asset.id} asset={asset} categories={categories} goals={goals} showMatchIndicator={Boolean(query.trim())} onCreateCategory={createCategory} onCreateGoal={createGoalRecord} onSave={saveAsset} onDelete={deleteAsset} onRetryOcr={retryOcr} onRetryEmbedding={retryEmbedding} />)}</div> : <div className="empty-state"><span>▧</span><h3>{selectedGoal ? `No screenshots linked to this ${selectedGoal.kind} yet` : query.trim() ? 'No close matches' : categoryFilter !== 'all' ? 'No screenshots match this category' : 'Your library is ready for its first idea'}</h3><p>{selectedGoal ? 'Add or edit screenshots to link them here.' : query.trim() ? 'No screenshot matched those words or was semantically close enough. Try a different phrase.' : categoryFilter !== 'all' ? 'Try another category or show all categories.' : 'Choose screenshots you want to keep. You can link them to a goal or project later.'}</p>{selectedGoal ? <button className="quiet-button" onClick={() => navigate('library')}>Show all screenshots</button> : query.trim() || categoryFilter !== 'all' ? <button className="quiet-button" onClick={() => { setQuery(''); setCategoryFilter('all'); setSortOrder('newest'); setPage(1) }}>Clear filters</button> : <button className="primary-button" onClick={startCapture}>＋ Add screenshots</button>}</div>}
         <div className="page-controls"><span>{librarySummary.total_count ? `Page ${page} of ${librarySummary.page_count} · ${librarySummary.total_count} results` : 'No results'}</span><div><button className="quiet-button" disabled={page <= 1} onClick={() => setPage(current => Math.max(1, current - 1))}>Previous</button><button className="quiet-button" disabled={page >= librarySummary.page_count} onClick={() => setPage(current => Math.min(librarySummary.page_count, current + 1))}>Next</button></div></div>
       </>}
 
       {view === 'ask' && <section className="chat-layout"><div className="chat-intro"><span className="micro">ASK YOUR LIBRARY</span><h2>What have you saved<br />about <em>the things you care about?</em></h2><p>Answers are based on screenshot text, with links back to the images and excerpts used.</p><div className="prompt-chips"><button onClick={() => setQuestion('What recipes did I save?')}>What recipes did I save?</button><button onClick={() => setQuestion('What ideas have I saved about AI agents?')}>Ideas about AI agents</button><button onClick={() => setQuestion('What themes appear across my library?')}>Themes across my library</button></div></div>
-          <div className="chat-panel"><div className="chat-history">{messages.length === 0 ? <div className="chat-empty"><span>✳</span><p>Try a question, and MindVault will show which screenshots support the answer.</p></div> : messages.map((message, index) => <article className={`message ${message.role}`} key={`${index}-${message.role}`}><span className="message-avatar">{message.role === 'user' ? 'Y' : 'm'}</span><div><p>{message.text}</p>{message.sources?.length > 0 && <div className="citation-list">{message.sources.map((source, i) => <ScreenshotCitation key={source.id} source={source} index={i} />)}</div>}</div></article>)}{busy && <div className="thinking">Searching your saved screenshots…</div>}</div><form className="chat-compose" onSubmit={ask}><input value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about your saved screenshots…" /><button disabled={busy || !question.trim()} aria-label="Send question">↗</button></form></div>
+          <div className="chat-panel"><div className="chat-history">{messages.length === 0 ? (
+            <div className="chat-empty">
+              <img className="chat-empty-logo" src="/icons/mindvault.svg" alt="" width="180" height="180" />
+              <p>Try a question, and MindVault will show which screenshots support the answer.</p>
+            </div>
+          ) : messages.map((message, index) => <article className={`message ${message.role}`} key={`${index}-${message.role}`}><div className="message-content"><div className="message-speaker">{message.role === 'user' ? <><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.6-4 3.1-6 7.5-6s6.9 2 7.5 6"/></svg><span>You</span></> : <><img src="/icons/mindvault-32.png" alt=""/><span>MindVault</span></>}</div><p className="message-text">{message.text}</p>{message.sources?.length > 0 && <div className="citation-list">{message.sources.map((source, i) => <ScreenshotCitation key={source.id} source={source} index={i} />)}</div>}</div></article>)}{busy && <div className="thinking">Searching your saved screenshots…</div>}</div><form className="chat-compose" onSubmit={ask}><input value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about your saved screenshots…" /><button disabled={busy || !question.trim()} aria-label="Send question">↗</button></form></div>
         </section>}
       <footer>MindVault · A local learning prototype · AI suggestions are interpretations, not your beliefs</footer>
     </main>
