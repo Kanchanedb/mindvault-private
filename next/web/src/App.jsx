@@ -1,4 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import LibraryMap from './LibraryMap'
+import TopicCards from './TopicCards'
+
+function libraryRoute() {
+  const [page, topicId] = window.location.hash.slice(1).split('/')
+  const view = ['library', 'map', 'ask'].includes(page) ? page : 'home'
+  return { view, topicId: view === 'map' ? topicId || null : null }
+}
 
 const api = async (url, options) => {
   const response = await fetch(url, options)
@@ -37,18 +45,25 @@ function reviewStatus(status) {
   return { label: 'Needs a category', description: 'No category matched the OCR text. Choose one if useful, or leave it Unsorted.' }
 }
 
+function ScreenshotPreview({ id, title, caption, onClose }) {
+  const ref = useRef(null)
+  const titleId = useId()
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal()
+  }, [])
+  return <dialog ref={ref} className="screenshot-dialog" aria-labelledby={titleId}
+    onClose={onClose} onClick={event => { if (event.target === ref.current) ref.current.close() }}>
+    <header className="screenshot-preview-header">
+      <div><h2 id={titleId}>{title}</h2><p>{caption}</p></div>
+      <button className="quiet-button" type="button" onClick={() => ref.current.close()}>Close preview</button>
+    </header>
+    <div className="screenshot-preview-stage"><img src={`/api/assets/${id}/image`} alt={`Original screenshot: ${title}`} /></div>
+  </dialog>
+}
+
 function ScreenshotCitation({ source, index }) {
   const [open, setOpen] = useState(false)
-  const dialogRef = useRef(null)
-  const titleId = useId()
   const citationNumber = source.citation_number ?? index + 1
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
-  }, [open])
 
   return <>
     <article className="citation">
@@ -59,13 +74,8 @@ function ScreenshotCitation({ source, index }) {
       {source.why_saved && <span className="citation-note"><b>Your note · separate from OCR:</b> {source.why_saved}</span>}
       {source.goal_name && <span className="citation-note"><b>Linked {source.goal_kind || 'goal/project'}:</b> {source.goal_name}</span>}
     </article>
-    <dialog ref={dialogRef} className="screenshot-dialog" aria-labelledby={titleId} onClose={() => setOpen(false)} onClick={event => { if (event.target === event.currentTarget) setOpen(false) }}>
-      <header className="screenshot-preview-header">
-        <div><h2 id={titleId}>{source.title || source.original_name}</h2><p>Source screenshot · excerpt shown in the answer</p></div>
-        <button className="quiet-button" type="button" onClick={() => setOpen(false)}>Close preview</button>
-      </header>
-      <div className="screenshot-preview-stage"><img src={`/api/assets/${source.id}/image`} alt={`Original screenshot: ${source.title || source.original_name}`} /></div>
-    </dialog>
+    {open && <ScreenshotPreview id={source.id} title={source.title || source.original_name}
+      caption="Source screenshot · excerpt shown in the answer" onClose={() => setOpen(false)} />}
   </>
 }
 
@@ -270,7 +280,7 @@ function SignIn({ configured, onLogin }) {
 
 export default function App() {
   const [authState, setAuthState] = useState('checking')
-  const [view, setView] = useState('home')
+  const [{ view, topicId }, setRoute] = useState(libraryRoute)
   const [assets, setAssets] = useState([])
   const [librarySummary, setLibrarySummary] = useState({ total_count: 0, library_total_count: 0, category_count: 0, page: 1, page_size: 24, page_count: 0 })
   const [categories, setCategories] = useState(categoryOptions)
@@ -284,7 +294,12 @@ export default function App() {
   const [showCategoryForm, setShowCategoryForm] = useState(false)
   const [newLibraryCategory, setNewLibraryCategory] = useState('')
   const [libraryCategoryError, setLibraryCategoryError] = useState('')
-  const [insight, setInsight] = useState(null)
+  const [topicData, setTopicData] = useState(null)
+  const [topicError, setTopicError] = useState('')
+  const [topicLoading, setTopicLoading] = useState(true)
+  const [previewId, setPreviewId] = useState(null)
+  const topicSequence = useRef(0)
+  const previewNode = previewId && topicData?.nodes.find(node => node.id === previewId)
   const [messages, setMessages] = useState([])
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
@@ -302,8 +317,6 @@ export default function App() {
   const categoryCount = librarySummary.category_count
   const visibleAssets = assets
   const selectedGoal = goals.find(item => item.id === selectedGoalId)
-  const insightDismissed = insight?.state === 'dismissed'
-  const insightSaved = insight?.state === 'saved'
 
   async function loadAssets(search = query, requestedPage = page, requestedCategory = categoryFilter, requestedSort = sortOrder, requestedGoalId = selectedGoalId) {
     const requestSequence = ++assetLoadSequence.current
@@ -316,8 +329,10 @@ export default function App() {
     setLibrarySummary(result)
   }
 
-  function navigate(nextView) {
-    setView(nextView)
+  function navigate(nextView, nextTopicId = null) {
+    const hash = nextView === 'map' && nextTopicId ? `map/${nextTopicId}` : nextView
+    if (window.location.hash.slice(1) !== hash) window.location.hash = hash
+    setRoute(libraryRoute())
     if (nextView === 'home' || nextView === 'library') {
       setQuery('')
       setCategoryFilter('all')
@@ -389,9 +404,18 @@ export default function App() {
     } catch (error) { setLibraryCategoryError(error.message) }
   }
 
-  async function loadInsight() {
-    try { setInsight(await api('/api/insight')) }
-    catch { setInsight({ message: 'The library connection is unavailable right now.', sources: [] }) }
+  async function loadTopics() {
+    const sequence = ++topicSequence.current
+    setTopicLoading(true)
+    setTopicError('')
+    try {
+      const data = await api('/api/topics')
+      if (sequence === topicSequence.current) setTopicData(data)
+    } catch (error) {
+      if (sequence === topicSequence.current) setTopicError(`Could not load library topics. ${error.message}`)
+    } finally {
+      if (sequence === topicSequence.current) setTopicLoading(false)
+    }
   }
 
   async function login(password) {
@@ -404,16 +428,21 @@ export default function App() {
     setAuthState('signed-out')
   }
 
-  async function saveInsightFeedback(state) {
-    if (!insight?.sources || insight.sources.length < 2) return
-    try {
-      await api('/api/insight/feedback', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ left_id: insight.sources[0].id, right_id: insight.sources[1].id, state }),
-      })
-      setInsight(current => ({ ...current, state }))
-    } catch (error) { setNotice(error.message) }
+  async function saveTopicFeedback(id, state) {
+    await api(`/api/topics/${id}/feedback`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }),
+    })
+    await loadTopics()
   }
+
+  useEffect(() => {
+    const changeRoute = () => {
+      setRoute(libraryRoute())
+      setPreviewId(null)
+    }
+    window.addEventListener('hashchange', changeRoute)
+    return () => window.removeEventListener('hashchange', changeRoute)
+  }, [])
 
   useEffect(() => {
     api('/api/auth/status').then(status => setAuthState(status.authenticated ? 'signed-in' : status.configured ? 'signed-out' : 'not-configured'))
@@ -424,9 +453,14 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (authState !== 'signed-in') return
+    if (authState !== 'signed-in') {
+      ++topicSequence.current
+      setTopicData(null)
+      setPreviewId(null)
+      return
+    }
     loadAssets('', 1).catch(error => setNotice(error.message))
-    loadInsight(); loadCategories().catch(error => setNotice(error.message)); loadGoals().catch(error => setNotice(error.message))
+    loadTopics(); loadCategories().catch(error => setNotice(error.message)); loadGoals().catch(error => setNotice(error.message))
   }, [authState])
 
   useEffect(() => {
@@ -487,7 +521,7 @@ export default function App() {
       setQuery('')
       try {
         await loadAssets('', 1)
-        await Promise.allSettled([loadGoals(), loadInsight()])
+        await Promise.allSettled([loadGoals(), loadTopics()])
       } catch (error) {
         setNotice(`${summary.join(' ')} Library refresh failed: ${error.message}`)
       }
@@ -500,27 +534,27 @@ export default function App() {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
     })
     setNotice('Screenshot details saved locally.')
-    await loadAssets()
+    await Promise.all([loadAssets(), loadTopics()])
   }
 
   async function deleteAsset(id) {
     await api(`/api/assets/${id}`, { method: 'DELETE' })
     setNotice('Screenshot and local original deleted.')
     await loadAssets()
-    await loadInsight()
+    await loadTopics()
   }
 
   async function retryOcr(id) {
     await api(`/api/assets/${id}/ocr`, { method: 'POST' })
     setNotice('Local OCR complete. Review the extracted text.')
-    await loadAssets()
+    await Promise.all([loadAssets(), loadTopics()])
   }
 
   async function retryEmbedding(id) {
     try {
       const result = await api(`/api/assets/${id}/embedding`, { method: 'POST' })
       setNotice(result.embedding_status === 'ready' ? 'Local semantic index refreshed.' : 'Local embedding model is unavailable; keyword search still works.')
-      await loadAssets()
+      await Promise.all([loadAssets(), loadTopics()])
     } catch (error) { setNotice(error.message) }
   }
 
@@ -549,14 +583,14 @@ export default function App() {
       <div className="nav-label">YOUR SPACE</div>
       <nav>
         <button className={view === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('home')}><span>⌂</span> Home</button>
-        <button className={view === 'library' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('library')}><span>▤</span> My library <b>{total}</b></button>
+        <button className={(view === 'library' || view === 'map') ? 'nav-item active' : 'nav-item'} onClick={() => navigate('library')}><span>▤</span> My library <b>{total}</b></button>
         <button className={view === 'ask' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('ask')}><span>✳</span> Ask your library</button>
       </nav>
       <div className="sidebar-bottom"><span className="privacy-dot" /> Stored on this Mac <small>Learning prototype</small></div>
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div><span className="micro">YOUR SCREENSHOT LIBRARY</span><h1>{view === 'home' ? 'Make your screenshots searchable.' : view === 'library' ? 'Your screenshot library.' : 'Ask your library.'}</h1></div><div className="topbar-actions"><button className="primary-button" onClick={startCapture} disabled={busy}>＋ Add screenshots</button><button className="plain-button" onClick={logout}>Sign out</button></div><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden onChange={event => uploadFiles(Array.from(event.target.files || []))} /></header>
+      <header className="topbar"><div><span className="micro">YOUR SCREENSHOT LIBRARY</span><h1>{view === 'home' ? 'Make your screenshots searchable.' : (view === 'library' || view === 'map') ? 'Your screenshot library.' : 'Ask your library.'}</h1></div><div className="topbar-actions"><button className="primary-button" onClick={startCapture} disabled={busy}>＋ Add screenshots</button><button className="plain-button" onClick={logout}>Sign out</button></div><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden onChange={event => uploadFiles(Array.from(event.target.files || []))} /></header>
 
       <dialog ref={captureDialogRef} className="capture-dialog" aria-labelledby="capture-title" onClose={() => setCaptureOpen(false)}>
         <form method="dialog" className="capture-modal" onSubmit={event => { event.preventDefault(); if (uploadRef.current) { uploadRef.current.click() } }}>
@@ -580,9 +614,21 @@ export default function App() {
           <img className="hero-orbit" src="/icons/mindvault.svg" width="180" height="180" alt="" />
         </section>
         <section className="stat-row"><div><strong>{total}</strong><span>screenshots saved</span></div><div><strong>{categoryCount}</strong><span>categories in use</span></div><div><strong>Local</strong><span>your library stays here</span></div></section>
-        <section className="insight-card"><div className="insight-symbol">✧</div><div className="insight-copy"><span className="micro">POSSIBLE CONNECTION</span><p>{insightDismissed ? 'You dismissed this connection.' : insightSaved ? 'Saved to your ideas for later.' : insight?.message || 'Looking for a connection between saved screenshots…'}</p>{!insightDismissed && insight?.sources?.length > 0 && <div className="source-row">{insight.sources.map((source, index) => <span key={source.id}><b>[{index + 1}]</b> {source.original_name}<small>{source.excerpt}</small></span>)}</div>}</div><div className="insight-actions">{insight?.sources?.length > 0 && !insightDismissed && <><button className="quiet-button" onClick={() => saveInsightFeedback('saved')}>{insightSaved ? 'Saved' : 'Save idea'}</button><button className="quiet-button" onClick={() => saveInsightFeedback('dismissed')}>Dismiss</button></>}<button className="primary-button" onClick={loadInsight}>Refresh</button></div></section>
+        <TopicCards data={topicData} loading={topicLoading} error={topicError} onRefresh={loadTopics}
+          onFeedback={saveTopicFeedback} onExploreTopic={id => navigate('map', id)} onOpenAsset={setPreviewId} />
         <div className="section-title"><div><span className="micro">RECENTLY KEPT</span><h2>From your library</h2></div><button className="link-button" onClick={() => navigate('library')}>See everything →</button></div>
         <div className="recent-grid">{assets.slice(0, 4).map(item => <button className="recent-card" key={item.id} onClick={() => navigate('library')}><img src={`/api/assets/${item.id}/image`} alt="" /><span><strong>{item.title || titleFromText(item.extracted_text || '', item.original_name)}</strong><small>{item.goal_name ? `${item.goal_kind}: ${item.goal_name}` : (item.category || 'Unsorted')}</small></span></button>)}</div>
+      </>}
+
+      {(view === 'library' || view === 'map') && <div className="library-view-switch" role="group" aria-label="Library view">
+        <button type="button" aria-pressed={view === 'library'} onClick={() => navigate('library')}>List</button>
+        <button type="button" aria-pressed={view === 'map'} onClick={() => navigate('map')}>Map</button>
+      </div>}
+
+      {view === 'map' && <>
+        {topicError && <div role="alert" className="notice">{topicError}<button type="button" onClick={loadTopics}>Retry</button></div>}
+        {topicData ? <LibraryMap key={topicId || 'all'} data={topicData} initialTopicId={topicId} onOpenAsset={setPreviewId} />
+          : topicLoading && <p role="status">Loading your library map…</p>}
       </>}
 
       {view === 'library' && <>
@@ -630,6 +676,8 @@ export default function App() {
             </div>
           ) : messages.map((message, index) => <article className={`message ${message.role}`} key={`${index}-${message.role}`}><div className="message-content"><div className="message-speaker">{message.role === 'user' ? <><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.6-4 3.1-6 7.5-6s6.9 2 7.5 6"/></svg><span>You</span></> : <><img src="/icons/mindvault-32.png" alt=""/><span>MindVault</span></>}</div><p className="message-text">{message.text}</p>{message.sources?.length > 0 && <div className="citation-list">{message.sources.map((source, i) => <ScreenshotCitation key={source.id} source={source} index={i} />)}</div>}</div></article>)}{busy && <div className="thinking">Searching your saved screenshots…</div>}</div><form className="chat-compose" onSubmit={ask}><input value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about your saved screenshots…" /><button disabled={busy || !question.trim()} aria-label="Send question">↗</button></form></div>
         </section>}
+      {previewNode && <ScreenshotPreview id={previewNode.id} title={previewNode.title || previewNode.filename}
+        caption={previewNode.filename} onClose={() => setPreviewId(null)} />}
       <footer>MindVault · A local learning prototype · AI suggestions are interpretations, not your beliefs</footer>
     </main>
   </div>

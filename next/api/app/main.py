@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from .auth import SESSION_COOKIE, SESSION_MAX_AGE, create_session, password_is_configured, valid_session, verify_owner_password
 from .config import ALLOWED_HOSTS, MAX_UPLOAD_BYTES, TRUSTED_ORIGINS, UPLOAD_DIR, WEB_DIST_DIR
 from .database import connect, initialize_database
+from .topics import library_topics
 from .services import (
     answer_from_library,
     excerpt_for,
@@ -97,6 +98,10 @@ class LoginRequest(BaseModel):
 class InsightFeedback(BaseModel):
     left_id: uuid.UUID
     right_id: uuid.UUID
+    state: str = Field(pattern="^(saved|dismissed)$")
+
+
+class TopicFeedback(BaseModel):
     state: str = Field(pattern="^(saved|dismissed)$")
 
 
@@ -525,6 +530,25 @@ def cited_match_indices(answer: str, source_count: int) -> set[int]:
 @app.get("/api/insight")
 def get_proactive_connection():
     return proactive_connection()
+
+
+@app.get("/api/topics")
+def get_library_topics():
+    return library_topics()
+
+
+@app.put("/api/topics/{topic_id}/feedback")
+def set_topic_feedback(topic_id: uuid.UUID, feedback: TopicFeedback):
+    with connect() as connection:
+        row = connection.execute("""
+            INSERT INTO topic_feedback (topic_id, state)
+            SELECT id, %s FROM screenshots WHERE id = %s
+            ON CONFLICT (topic_id) DO UPDATE SET state = EXCLUDED.state, updated_at = now()
+            RETURNING state
+        """, (feedback.state, topic_id)).fetchone()
+    if not row:
+        raise HTTPException(404, "This topic is no longer in the library.")
+    return {"state": row["state"]}
 
 
 @app.post("/api/insight/feedback")

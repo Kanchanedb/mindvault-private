@@ -107,6 +107,13 @@ def initialize_database() -> None:
             connection.execute("ALTER TABLE screenshots ALTER COLUMN embedding_status SET NOT NULL")
             connection.execute("INSERT INTO schema_migrations (version) VALUES (2)")
         connection.execute("""
+            CREATE TABLE IF NOT EXISTS topic_feedback (
+                topic_id UUID PRIMARY KEY REFERENCES screenshots(id) ON DELETE CASCADE,
+                state TEXT NOT NULL CHECK (state IN ('saved', 'dismissed')),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            )
+        """)
+        connection.execute("""
             INSERT INTO categories (name)
             VALUES ('Unsorted'), ('AI & Technology'), ('Food & Recipes'),
                    ('Business & Work'), ('Learning & Ideas')

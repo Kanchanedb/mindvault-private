@@ -24,7 +24,7 @@ The earlier Python prototype in `app/` on port `8765` is **retired and stopped**
 | 2. Ask and understand | Search by meaning, ask questions, see cited screenshots and excerpts | Current app |
 | 3. Think and challenge | Surface assumptions and tensions; let the user correct, reject, or annotate | Later |
 | 4. Connect and act | Link screenshots to a goal or project and find them together in [My library](next/README.md#using-my-library) | Manual links and filters are available. Turning a saved insight into an action is planned. |
-| 5. Proactive partner | Resurface useful, evidence-backed connections with snooze/dismiss controls | One small prototype connection in Saturday target; broader cadence later |
+| 5. Proactive partner | Revisit groups of related screenshots and explore nearby ideas | [Home topic suggestions and library map](next/README.md#exploring-topics-and-the-library-map) available. Scheduled resurfacing is planned. |
 | 6. iPhone and trusted sync | Native user-selected Photos capture, then design trusted sync and recovery | Later |
 
 This is a learner's project: each build should leave a working app and teach one new capability. The Saturday target is intentionally smaller than the full vision and is not a production release.

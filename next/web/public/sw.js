@@ -1,4 +1,4 @@
-const CACHE = 'mindvault-shell-v7'
+const CACHE = 'mindvault-shell-v8'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/mindvault.svg', '/icons/mindvault-32.png', '/icons/mindvault-180.png', '/icons/mindvault-192.png', '/icons/mindvault-512.png', '/icons/mindvault-maskable-512.png']
 
 self.addEventListener('install', event => {

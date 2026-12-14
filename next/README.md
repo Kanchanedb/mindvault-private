@@ -39,6 +39,14 @@ Use **Category** for the subject of a screenshot and **Goal or project** for wha
 
 On **Home** and in an empty **Ask your library** conversation, the orange starburst and blue rings are the MindVault logo. In a conversation, **You** labels your question and **MindVault** labels the reply.
 
+## Exploring topics and the library map
+
+**Home → Topics worth revisiting** shows up to five groups of related screenshots. Expand a topic to see up to five distinct examples. When captures are semantically similar and share much of the same extracted text, **versions** lets you open each original. Repeated captures count toward the screenshot total but occupy one highlight. **Save topic** records your choice on the Mac. **Dismiss** removes that suggestion from Home. Both remain available in the map.
+
+**My library → Map** includes screenshots across the entire library. Select a topic to focus its group or choose a screenshot to see its excerpt and up to five closest matches. Select **Open original screenshot** to inspect the evidence. Use **List** for search, category and goal filters, editing, and sorting.
+
+The map uses locally stored text embeddings. Raise **Minimum similarity** above 0.62 to narrow the selected screenshot’s neighbor list to stronger matches. Positions are approximate and stay stable as you change the cutoff. A line marks an actual match meeting the cutoff. Screenshots without an embedding still have a dot and can be opened.
+
 ## Local development
 
 After editing the web UI or icons, run `npm run build` from `next/web/` and reload Safari on the Mac or iPhone. The HTTPS app serves the files from `next/web/dist/`.
