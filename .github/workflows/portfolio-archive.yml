@@ -1,0 +1,42 @@
+name: Publish finalized portfolio submissions
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'portfolio/**'
+      - '.github/workflows/portfolio-archive.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: portfolio-publication
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Publish an append-only archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          destination="$RUNNER_TEMP/portfolio-feed"
+          if git ls-remote --exit-code --heads origin refs/heads/portfolio-archive; then
+            git fetch origin refs/heads/portfolio-archive
+            git worktree add --detach "$destination" FETCH_HEAD
+            test -s "$destination/feed.json"
+          else
+            status=$?
+            [ "$status" = 2 ] || exit "$status"
+            git worktree add --detach --no-checkout "$destination" HEAD
+            git -C "$destination" switch --orphan new-archive
+          fi
+          python3 portfolio/publish.py "$destination/feed.json"
+          git -C "$destination" add -- feed.json
+          if ! git -C "$destination" diff --cached --quiet; then
+            git -C "$destination" -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Publish finalized portfolio records"
+            git -C "$destination" push origin HEAD:refs/heads/portfolio-archive
+          fi
