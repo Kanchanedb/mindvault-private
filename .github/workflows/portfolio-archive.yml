@@ -40,3 +40,7 @@ jobs:
             git -C "$destination" -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Publish finalized portfolio records"
             git -C "$destination" push origin HEAD:refs/heads/portfolio-archive
           fi
+      - name: Prepare weekly LinkedIn drafts and decision ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 portfolio/builder_ledger.py "$RUNNER_TEMP/portfolio-feed/feed.json"

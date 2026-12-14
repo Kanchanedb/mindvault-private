@@ -28,7 +28,7 @@ def link(x):
 
 
 def validate(x, name):
-    allowed = {"status","id","week","title","objectives","shipped","documentation","architecture","decisions","demo","repository","release","outcomes","lessons"}
+    allowed = {"status","id","week","title","objectives","shipped","documentation","architecture","decisions","demo","repository","release","outcomes","lessons","reflection"}
     require(isinstance(x, dict) and set(x) <= allowed, "unknown field")
     require(x.get("status") == "final", "expected final status")
     require(name == x.get("id") and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*",name) and len(name)<=100, "use a stable slug matching the filename")
@@ -44,6 +44,15 @@ def validate(x, name):
     for item in x.get("documentation",[]): link(item)
     for item in x.get("decisions",[]):
         require(isinstance(item,dict) and set(item)=={"decision","tradeoff"} and all(map(string,item.values())), "each decision needs its tradeoff")
+    if "reflection" in x:
+        notes = x["reflection"]
+        fields = {"question", "options", "why", "howDecided", "hurdle", "designChange", "nextStep"}
+        require(isinstance(notes, dict) and set(notes) <= fields, "unknown reflection field")
+        for key, value in notes.items():
+            if key == "options":
+                require(isinstance(value, list) and all(map(string, value)), "options must be a list of short option names")
+            else:
+                require(value is None or string(value), f"{key} must be a sentence or null")
     for k in ("demo","release","repository"):
         if x.get(k) is not None: link(x[k])
     return {k:v for k,v in x.items() if k!="status"}

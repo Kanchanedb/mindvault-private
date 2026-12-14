@@ -12,5 +12,14 @@
   "repository": {"label": "MindVault repository", "url": "https://github.com/Kanchanedb/mindvault"},
   "release": null,
   "outcomes": [],
-  "lessons": []
+  "lessons": [],
+  "reflection": {
+    "question": null,
+    "options": [],
+    "why": null,
+    "howDecided": null,
+    "hurdle": null,
+    "designChange": null,
+    "nextStep": null
+  }
 }
