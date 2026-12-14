@@ -81,6 +81,19 @@ def markdown(week, records):
         artifacts=[*r.get("documentation",[]),r.get("demo"),r.get("release"),r.get("repository")]
         content += ["**Evidence**\n"+"\n".join("- ["+a["label"]+"]("+a["url"]+")" for a in artifacts if a)] if any(artifacts) else []
         if gaps: content.append("**Not documented in this submission**\n"+", ".join(gaps)+". Omit these from the post or supply verified details during review.")
+    r=max(records,key=lambda r:(bool(r.get("demo")),bool(r.get("decisions")),r["publishedAt"]))
+    if r.get("demo"):
+        action="Use the verified demo as the proof. Point readers to the exact action that illustrates the decision; add a timestamp only after watching it."
+    elif r.get("reflection",{}).get("designChange") or r.get("reflection",{}).get("hurdle"):
+        action="Consider a before-and-after image using non-personal sample data. Caption the problem and the specific change that resolved or narrowed it."
+    elif r.get("outcomes"):
+        action="Make the strongest sourced outcome easy to inspect. Include the baseline, unit, period and measurement method if recorded. Keep any unknowns explicit."
+    elif r.get("decisions"):
+        action="Show the alternatives and the deciding constraint in a small decision table. Link the supporting code or design note."
+    else:
+        action="Feature one inspectable piece of work from this submission. Explain which customer or operator problem it addresses in one sentence."
+    content.extend(["## Visibility experiment", action,
+        "Choose one audience who owns a similar problem. Ask one practitioner what would change their decision. If you share the post, record the date, relevant profile views, recruiter messages and screening conversations in your private notes."])
     return ("\n\n".join(content)+"\n").encode()
 
 
