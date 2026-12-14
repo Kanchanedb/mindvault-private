@@ -1,0 +1,16 @@
+{
+  "status": "draft",
+  "id": "",
+  "week": "",
+  "title": "",
+  "objectives": [],
+  "shipped": [],
+  "documentation": [],
+  "architecture": [],
+  "decisions": [],
+  "demo": null,
+  "repository": {"label": "MindVault repository", "url": "https://github.com/Kanchanedb/mindvault"},
+  "release": null,
+  "outcomes": [],
+  "lessons": []
+}
