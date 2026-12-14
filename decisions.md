@@ -10,6 +10,7 @@
 | Agency | Proactive suggestions are evidence-backed, optional, and dismissible | A saved item can prompt a suggestion but should not trigger actions |
 | Privacy | Local processing and storage for this prototype | No screenshot or OCR content goes to hosted AI by default |
 | Screenshot categories | Apply local OCR-text rules when a category is clear; mark uncertain items for review and offer editable tag suggestions | Organizes a growing library without sending private screenshot text to a hosted model |
+| Goals and projects | The owner can link each screenshot to one goal or project and filter the library by that link alongside its category | The category describes the subject. The optional link records the owner's intended use. |
 | Business model | Unresolved | Validate repeat value first |
 
 ## Current architecture decisions
@@ -63,7 +64,7 @@ The older Python standard-library app is retired. The React + FastAPI app in `ne
 
 ## Gaps to revisit after the first deliverable
 
-1. Complete the one-time owner-password and certificate-trust setup on the Mac and iPhone; verify access is limited to the home Wi-Fi.
+1. The owner reported iPhone access using the Mac's Wi-Fi IP address. Confirm Bonjour name resolution and verify the home-network access boundary.
 2. Design encryption, identity, key recovery, backup, deletion, offline use, and conflict handling before adding remote access or sync.
 3. Decide whether to use local models on iPhone, the Mac, or both; test latency and battery/storage needs.
 4. Review local OCR and retrieval quality with a representative set of screenshots.

@@ -4,7 +4,7 @@
 **Build style:** hands-on vibe coding for the AI Builder workshop  
 **Outcome:** one runnable local web app, not a production release or native iPhone app
 
-**Implementation status (updated December 2026):** The local app has regression tests, a versioned database migration for review status and metadata search, 24-item paging, owner sign-in, and a same-Wi-Fi HTTPS setup path for Safari. Search, local model retrieval, and a relevance-gated connection were checked against the existing library. iPhone certificate trust and owner-password setup are manual and remain to be completed on the devices.
+**Implementation status (December 13, 2026).** The local app has regression tests, a versioned database migration for review status and metadata search, 24-item paging, and owner sign-in. Search, local model retrieval, and a relevance-gated connection were checked against the existing library. The owner reported that iPhone access works using the Mac's Wi-Fi IP address. My library now supports creating, linking, and filtering by goals and projects. See the [library guide](next/README.md#using-my-library).
 
 ## Product slice
 
@@ -15,7 +15,7 @@ MindVault helps a screenshot-heavy learner turn selected screenshots into person
 - Responsive web interface with three clear areas: Home, Library, and Ask MindVault.
 - Import multiple user-selected screenshot files or a ZIP archive; retain originals and import metadata.
 - Local OCR using Tesseract; allow text correction.
-- Local category assignment from OCR text, a “Needs review” state for uncertain items, editable tag suggestions, and delete controls.
+- Local category suggestions from OCR text, **Check category** and **Needs a category** review labels, editable tags, and delete controls.
 - Category counts, sorting, search, and 24-item library batches for a larger screenshot collection.
 - PostgreSQL keyword search plus vector retrieval over OCR text.
 - Grounded Q&A with source screenshot and excerpt citations. Use local Ollama when configured; otherwise keep search and a retrieval-only fallback available.
