@@ -15,6 +15,10 @@ flowchart TD
     D --> F["Search, map and cited Ask"]
     D --> G["Goal suggestions and daily briefing"]
     D --> H["Activity and analytics"]
+    D --> P["Product evolution"]
+    P -->|Read only| Q["product-evolution.md"]
+    P -->|Library counts| H
+    P -->|Try it live| F
     E --> I["Original image files"]
     E --> J["Local Tesseract OCR"]
     E --> K["Local Ollama"]
@@ -37,6 +41,12 @@ flowchart TD
 4. **Recommend.** [Goal suggestions](api/app/recommendations.py) rank eligible items using goal context, timing and similar feedback. [All related](web/src/GoalSuggestions.jsx) retains discoverable matches even when the owner snoozes or rejects a suggestion. A rating never moves an original between goals.
 5. **Resurface.** The [daily briefing](api/app/briefing.py) selects from local OCR and existing vectors. It can work without an active model, annotations or goals. The Mac serializes simultaneous first visits with a PostgreSQL transaction lock. The first eligible selection is shared for the day. Later loads rebuild the cards from current originals and feedback. Previous days’ picks expire on the next load.
 6. **Learn and measure.** [Activity](api/app/activity.py) records deliberate opens, explicit choices and reminder timing. Ranking changes are bounded and reversible. [Analytics](api/app/analytics.py) reads counts directly from the local database. No external analytics service or model training is involved.
+
+### Product decision history
+
+The footer opens [Product evolution](web/src/ProductEvolution.jsx). The web build bundles the [illustrated chapters](web/src/EvolutionStory.jsx). A [read-only parser](api/app/evolution.py) loads the [versioned decision record](../product-evolution.md) at request time. The browser filters milestones by chapter, area and text. The timeline endpoint and Markdown download use only this record.
+
+The signed-in page refreshes counts from `/api/analytics` every 15 seconds while visible. [Try it live](web/src/EvolutionLive.jsx) requests recent saves or search results on demand and looks up neighbors on the topic map. Ask uses the same chat endpoint and citation handling as the main app. Opening an original follows the owner's open history setting. The example illustrations contain no library data.
 
 ## What persists
 
@@ -70,6 +80,7 @@ All paths below require owner sign-in. Writes also require an allowed origin. Th
 | `POST /api/assets/{asset_id}/opened` | Count a successfully loaded original once per deliberate preview, with an optional goal context. Returns `recorded: false` when paused. |
 | `GET /api/activity` and `PUT /api/activity` | Read preferences, total opens and recent actions. Apply `pause`, `resume`, `clear_opens` or `clear_log`. |
 | `GET /api/analytics` | Return whole-library counts, category and goal breakdowns and two feedback summaries. No OCR excerpts or note contents are returned. |
+| `GET /api/product-evolution` | Return the timeline and open decisions. Add `?download=true` for the source Markdown. |
 
 ## How to interpret the numbers
 

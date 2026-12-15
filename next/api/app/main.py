@@ -19,6 +19,7 @@ from .briefing import daily_briefing
 from .auth import SESSION_COOKIE, SESSION_MAX_AGE, create_session, password_is_configured, valid_session, verify_owner_password
 from .config import ALLOWED_HOSTS, MAX_UPLOAD_BYTES, TRUSTED_ORIGINS, UPLOAD_DIR, WEB_DIST_DIR
 from .database import connect, initialize_database
+from .evolution import RECORD, timeline
 from .recommendations import update_recommendation
 from .topic_search import find_topic, recommendations_for_goal, screenshot_query, topic_search
 from .topics import library_topics
@@ -202,6 +203,15 @@ def auth_logout():
     response = JSONResponse({"ok": True})
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
     return response
+
+
+@app.get("/api/product-evolution")
+def product_evolution(download: bool = False):
+    if not RECORD.is_file():
+        raise HTTPException(404, "The product decision record is missing from this checkout.")
+    if download:
+        return FileResponse(RECORD, media_type="text/markdown", filename=RECORD.name)
+    return timeline(RECORD.read_text(encoding="utf-8"))
 
 
 @app.get("/api/categories")

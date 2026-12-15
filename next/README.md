@@ -105,6 +105,14 @@ A question about a specific fact, such as the cooking time for one dish, gets an
 
 For **What themes appear across my library?**, Ask compares the whole indexed library through the topic map. It describes up to three recurring groups, ranked by distinct screenshots, and cites two original screenshots for each. Repeat captures count once. Local Ollama can explain how the examples relate; Ask checks that interpretation against both excerpts and can use the map description when the check fails or the model is offline. The answer reports indexing coverage and explains when there is too little evidence for a recurring theme.
 
+## Product evolution
+
+Choose **Product evolution** in the footer. The overview and five illustrated chapters follow one fictional rice recipe. Choose **Enlarge** to present a chapter and use the arrow keys to move between illustrations. **Save image** downloads the current PNG.
+
+**Try it live** uses your signed-in library. Counts refresh every 15 seconds while the page is visible. In **Search**, enter a phrase or choose **Show recent**. Select a result to compare the original with the extracted text and explore nearby screenshots on the topic map. A category limits the search results. The map and **Ask** use the whole library. To check a factual reply, open a cited passage.
+
+Each chapter links to its part of **Decision history**. Search for *iPhone*, *OCR* or *category*, filter by area and expand **Why this changed** to see the original problem, trade-off and evidence. **Download Markdown** saves the [product record](../product-evolution.md) with relative links to the illustrations, evidence and [category feature evaluation](../product-evolution.md#product-evaluation). Personal search results and answers stay out of the download.
+
 ## Local development
 
 After editing the web UI or icons, run `npm run build` from `next/web/` and reload Safari on the Mac or iPhone. The HTTPS app serves the files from `next/web/dist/`.

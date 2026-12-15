@@ -12,6 +12,14 @@ The **current MindVault app** is the React/Vite + FastAPI implementation under `
 
 The earlier Python prototype in `app/` on port `8765` is **retired and stopped**. Its separate PostgreSQL 14.20 service is also stopped; its local data files remain under `.mindvault-local/` and were not deleted. Do not restart that prototype.
 
+## Product evolution
+
+[![How MindVault evolved, from a saved screenshot to an answer you can check](product-evolution.png)](product-evolution.md)
+
+Follow a saved recipe through [five illustrated chapters](product-evolution.md), from the first Mac prototype to answers you can check against the original. In the app footer, open **Product evolution** and choose **Try it live** to follow a screenshot from your own library. Each chapter links to the decisions behind it. [Decisions and gaps](decisions.md) summarizes the choices in effect today.
+
+[Download the seven-slide PowerPoint](evolution/MindVault-evolution.pptx) · [Browse the illustrations](evolution/)
+
 ## Product decisions
 
 - **Platforms:** web and mobile. Build the web experience first; native iPhone capture follows.
@@ -41,6 +49,7 @@ The [architecture guide](next/architecture.md) maps the screens to their API rou
 React/Vite web app  →  FastAPI JSON API  →  Python application services
                                             ├─ local OCR via Tesseract
                                             ├─ local Ollama embeddings/chat (optional)
+                                            ├─ product-evolution.md for the decision timeline
                                             └─ PostgreSQL 17
                                                ├─ pgvector vector columns
                                                ├─ pg_pinecone native search engine

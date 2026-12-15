@@ -1,5 +1,7 @@
 # MindVault decisions and gaps
 
+This page summarizes the current choices. The [product evolution timeline](product-evolution.md) records why they changed, the trade-offs, supporting evidence and unresolved decisions. [Add the next milestone](product-evolution.md#adding-the-next-milestone) there when a decision changes the product.
+
 ## Product choices
 
 | Area | Decision | Rationale |
@@ -10,6 +12,7 @@
 | Agency | Proactive suggestions are evidence-backed, optional, and dismissible | A saved item can prompt a suggestion but should not trigger actions |
 | Privacy | Local processing and storage for this prototype | No screenshot or OCR content goes to hosted AI by default |
 | Screenshot categories | Apply local OCR-text rules when a category is clear; mark uncertain items for review and offer editable tag suggestions | Organizes a growing library without sending private screenshot text to a hosted model |
+| Product history | Use [one versioned Markdown file](product-evolution.md) for the repository and the in-app timeline. Keep dated pilots, owner reports and future decisions distinguishable. | A reader can reconstruct the product’s direction without accessing private library records. |
 | Goals and projects | The owner can link each screenshot to one goal or project and filter the library by that link alongside its category | The category describes the subject. The optional link records the owner's intended use. |
 | Topic discovery | Search the whole library for related material, including screenshots without notes or links. Keep the My library goal filter limited to saved links. | People can discover a useful connection while retaining control over how they file screenshots. |
 | Recommendations | Apply focus, ratings, snoozes and timing to Suggestions. Keep All related available independently. | Pausing a reminder should leave its source discoverable. |

@@ -4,11 +4,12 @@ import TopicCards from './TopicCards'
 import GoalSuggestions, { GoalFeedbackActions, TopicMatch } from './GoalSuggestions'
 import DailyBriefing from './DailyBriefing'
 import LibraryAnalytics from './LibraryAnalytics'
+import ProductEvolution from './ProductEvolution'
 import ActivityHistory from './ActivityHistory'
 
 function libraryRoute() {
   const [page, topicId] = window.location.hash.slice(1).split('/')
-  const view = ['library', 'map', 'ask', 'analytics'].includes(page) ? page : 'home'
+  const view = ['library', 'map', 'ask', 'analytics', 'evolution'].includes(page) ? page : 'home'
   return { view, topicId: view === 'map' ? topicId || null : null }
 }
 
@@ -25,6 +26,13 @@ const categoryOptions = ['Unsorted', 'AI & Technology', 'Food & Recipes', 'Busin
 function sourcesCitedByAnswer(answer, sources = []) {
   const citedNumbers = new Set([...String(answer ?? '').matchAll(/\[(\d+)\]/g)].map((match) => Number(match[1])))
   return sources.filter((source, index) => citedNumbers.has(Number(source.citation_number ?? index + 1)))
+}
+
+async function askLibrary(question, signal) {
+  const result = await api('/api/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }), signal,
+  })
+  return { ...result, sources: sourcesCitedByAnswer(result.answer, result.sources) }
 }
 
 function titleFromText(text, filename) {
@@ -626,12 +634,10 @@ export default function App() {
     setMessages(old => [...old, { role: 'user', text: prompt }])
     setBusy(true)
     try {
-      const result = await api('/api/chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: prompt }),
-      })
+      const result = await askLibrary(prompt)
       setMessages(old => [...old, {
         role: 'assistant', text: result.answer, search: result.library_search,
-        sources: sourcesCitedByAnswer(result.answer, result.sources),
+        sources: result.sources,
       }])
     } catch (error) { setMessages(old => [...old, { role: 'assistant', text: error.message, sources: [] }]) }
     finally { setBusy(false) }
@@ -660,7 +666,7 @@ export default function App() {
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div><span className="micro">YOUR SCREENSHOT LIBRARY</span><h1>{view === 'analytics' ? 'Library analytics' : view === 'home' ? 'Your daily overview' : (view === 'library' || view === 'map') ? 'Your screenshot library.' : 'Ask your library.'}</h1></div><div className="topbar-actions"><button className="primary-button" onClick={startCapture} disabled={busy}>＋ Add screenshots</button><button className="plain-button" onClick={logout}>Sign out</button></div><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden onChange={event => uploadFiles(Array.from(event.target.files || []))} /></header>
+      <header className="topbar"><div><span className="micro">{view === 'evolution' ? 'MINDVAULT · VISUAL GUIDE' : 'YOUR SCREENSHOT LIBRARY'}</span><h1>{view === 'evolution' ? 'Product evolution' : view === 'analytics' ? 'Library analytics' : view === 'home' ? 'Your daily overview' : (view === 'library' || view === 'map') ? 'Your screenshot library.' : 'Ask your library.'}</h1></div><div className="topbar-actions"><button className="primary-button" onClick={startCapture} disabled={busy}>＋ Add screenshots</button><button className="plain-button" onClick={logout}>Sign out</button></div><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden onChange={event => uploadFiles(Array.from(event.target.files || []))} /></header>
 
       <dialog ref={captureDialogRef} className="capture-dialog" aria-labelledby="capture-title" onClose={() => setCaptureOpen(false)}>
         <form method="dialog" className="capture-modal" onSubmit={event => { event.preventDefault(); if (uploadRef.current) { uploadRef.current.click() } }}>
@@ -779,7 +785,11 @@ export default function App() {
           if (view === 'analytics') setActivityVersion(v => v + 1)
           setSuggestionPreview(null)
         }} />}
-      <footer>MindVault · A local learning prototype · AI suggestions are interpretations, not your beliefs</footer>
+      {view === 'evolution' && <ProductEvolution api={api} askLibrary={askLibrary} librarySize={total}
+        graph={topicLoading ? null : topicData} mapError={topicError} refreshGraph={loadTopics}
+        onOpen={openSource} onBrowse={(term, category) => navigate('library', null, term, { category })} />}
+      <footer>{view !== 'evolution' && <button className="link-button story-link" onClick={() => navigate('evolution')}>Product evolution</button>}
+        MindVault · A local learning prototype · AI suggestions are interpretations, not your beliefs</footer>
     </main>
   </div>
 }
