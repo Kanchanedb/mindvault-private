@@ -112,6 +112,7 @@ def fixture_id(filename):
 
 def seed(db, documents):
     from app import services
+    from app.category_matching import UNSORTED
     for filename, (ocr, note) in documents.items():
         asset_id = fixture_id(filename)
         with db.connect() as connection:
@@ -123,7 +124,7 @@ def seed(db, documents):
                     why_saved = EXCLUDED.why_saved, category = EXCLUDED.category,
                     byte_size = EXCLUDED.byte_size, sha256 = EXCLUDED.sha256
             """, (asset_id, filename, filename, len(ocr), sha256(ocr.encode()).hexdigest(), ocr,
-                  note, services.suggest_category(ocr)))
+                  note, UNSORTED))
         if services.save_embedding(str(asset_id), ocr, note) != "ready":
             sys.exit("Unable to embed the fixture with local Ollama.")
 

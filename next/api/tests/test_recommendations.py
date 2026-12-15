@@ -29,6 +29,19 @@ def suggestions(rows, edges=None, goal=GOAL, now=NOW):
 
 
 class RecommendationTests(unittest.TestCase):
+    def test_learning_from_outcomes_reorders_only_relevant_items(self):
+        a = capture("a", "Customer discovery through careful interviews.", .65)
+        b = capture("b", "Customer discovery through focused experiments.", .645)
+        seed = capture("seed", "Approval workflow and status updates.", .2, outcome_signal="worked")
+        unrelated = capture("unrelated", "Bake the sourdough loaf for an hour.", .1)
+        rows = [a, b, seed, unrelated]
+        edges = {"b": {"seed": .95}, "unrelated": {"seed": .995}}
+        cards = suggestions(rows, edges)
+        self.assertEqual([item["id"] for item in cards], ["b", "a"])
+        self.assertEqual(cards[0]["influence"]["signal"], "worked")
+        seed["outcome_signal"] = "didnt_work"
+        self.assertEqual([item["id"] for item in suggestions(rows, edges)], ["a", "b"])
+
     def test_distinct_linked_example_returns_supporting_passage_even_offline(self):
         linked = capture("seed", EXAMPLE, goal_id="goal")
         related = capture("discovery", "Unrelated heading. " * 80 +

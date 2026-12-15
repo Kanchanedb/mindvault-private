@@ -4,7 +4,8 @@ import uuid
 
 from app.config import PROJECT_ROOT, UPLOAD_DIR
 from app.database import connect
-from app.services import extract_text, save_embedding, sha256, suggest_category
+from app.category_matching import auto_assign_new, UNSORTED
+from app.services import extract_text, save_embedding, sha256
 
 LEGACY_DIR = PROJECT_ROOT / ".mindvault-local" / "originals"
 MIME_BY_SUFFIX = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
@@ -33,7 +34,6 @@ def main() -> None:
         destination = UPLOAD_DIR / stored_name
         destination.write_bytes(content)
         text = extract_text(destination)
-        category = suggest_category(text)
         status = "OCR done — review text" if text else "OCR unavailable or no readable text"
         try:
             with connect() as connection:
@@ -41,11 +41,13 @@ def main() -> None:
                     INSERT INTO screenshots
                         (id, original_name, stored_name, media_type, byte_size, sha256, extracted_text, text_status, category)
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                """, (asset_id, source.name, stored_name, media_type, len(content), digest, text, status, category))
+                """, (asset_id, source.name, stored_name, media_type, len(content), digest, text, status, UNSORTED))
         except Exception:
             destination.unlink(missing_ok=True)
             raise
         save_embedding(str(asset_id), text)
+        with connect() as connection:
+            auto_assign_new(connection, asset_id)
         imported += 1
         print(f"Imported {source.name} · {status}")
     print(f"Finished: {imported} imported, {skipped} already present or unsupported.")

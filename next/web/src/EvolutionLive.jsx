@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import EvolutionArt from './EvolutionArt'
+import { UseIdea } from './Actions'
 import './EvolutionLive.css'
 
 const nameOf = item => item.title || item.original_name || item.filename || 'Untitled screenshot'
@@ -80,6 +81,7 @@ function SearchTrace({ result, graph, onOpen, onBrowse, mapError }) {
             {!topic?.excerpt && item.extracted_text?.trim().length > 220 && '…'}</blockquote>
           {topic && <small>{topic.reason} {topic.via?.title}</small>}
           {item.semantic_score != null && <small>Query similarity · {item.semantic_score.toFixed(2)}</small>}
+          <UseIdea sources={[item]} goalId={item.goal_id} />
         </section>
         <section>
           <h3>3 · Follow the links</h3>
@@ -112,6 +114,9 @@ function AnswerTrace({ result, onOpen, onBrowse }) {
       <h3>3 · MindVault’s reply</h3>
       <p className="trace-reply">{answer}</p>
       {!!sources.length && <small>Select a cited passage to check it against the original.</small>}
+      {!!sources.length && !search && <UseIdea origin="answer" sources={sources} question={result.term} answer={answer}>
+        Use this answer
+      </UseIdea>}
     </section>
   </div>
 }

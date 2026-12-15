@@ -29,13 +29,14 @@ class ImportTests(unittest.TestCase):
         png = b"\x89PNG\r\n\x1a\nfixture"
         with patch.object(main, "UPLOAD_DIR", self.upload_dir), \
              patch.object(main, "extract_text_with_status", return_value=("A readable test recipe", "Text extracted")), \
-             patch.object(main, "suggest_category", return_value="Food & Recipes"), \
+             patch.object(main, "auto_assign_new", return_value="Food & Recipes") as assign, \
              patch.object(main, "save_embedding") as embed:
             result = main.import_image(png, "fixture.png", "image/png")
         self.assertFalse(result["duplicate"])
         self.assertEqual(result["category"], "Food & Recipes")
         self.assertTrue((self.upload_dir / f"{result['id']}.png").is_file())
         embed.assert_called_once()
+        assign.assert_called_once()
 
     def test_wrong_image_signature_is_rejected(self):
         with self.assertRaises(HTTPException) as error:

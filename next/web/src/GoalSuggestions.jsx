@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCardVisibility } from './useCardVisibility'
+import { UseIdea } from './Actions'
 import './GoalSuggestions.css'
 
 const selectionKey = 'mindvault.home.goal'
@@ -46,6 +47,7 @@ export function GoalFeedbackActions({ item, goal, onAction, busy = false }) {
       onClick={() => onAction(item, applied ? 'clear_applied' : 'applied')}>
       {applied ? '✓ Applied' : 'Mark applied'}
     </button>
+    <UseIdea sources={[item]} origin="recommendation" goalId={goal.id} />
     {elsewhere ? <span className="filed-elsewhere">Filed under {item.goal_name}</span>
       : <button className="related-link quiet-button" type="button" disabled={busy}
         onClick={() => onAction(item, item.linked ? 'unlink' : 'link')}>
@@ -109,6 +111,8 @@ function Influence({ influence, goal, onOpen }) {
     useful: 'you marked useful',
     off_topic: 'you marked off topic',
     applied: 'you applied',
+    worked: 'you used in an action that worked',
+    didnt_work: 'you used in an action that didn’t work',
     opened: 'you opened several times',
   }[influence.signal]
   return <p className="suggestion-reason learning-reason">

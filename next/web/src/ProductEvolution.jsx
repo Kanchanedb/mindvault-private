@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import EvolutionStory from './EvolutionStory'
+import EvolutionStory, { decisionLabel } from './EvolutionStory'
 import EvolutionLive from './EvolutionLive'
 import EvolutionArt from './EvolutionArt'
 import './ProductEvolution.css'
@@ -117,7 +117,7 @@ export default function ProductEvolution({ api, librarySize, ...liveProps }) {
         <button className="link-button" onClick={() => setAttempt(n => n + 1)}>Try again</button></p>
         : !record ? <p role="status">Loading milestones…</p> : <>
           <div className="evolution-intro">
-            {range ? <button className="link-button" onClick={() => setRange(null)}>Decisions {range.join('–')} · Show all</button>
+            {range ? <button className="link-button" onClick={() => setRange(null)}>{decisionLabel(range)} · Show all</button>
               : <p>Explore the evidence and trade-offs behind each change.</p>}
             <a href="/api/product-evolution?download=true" download>Download Markdown ↓</a>
           </div>

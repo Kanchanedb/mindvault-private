@@ -1,6 +1,6 @@
 # MindVault
 
-MindVault turns screenshots a person chose to keep into personal memory they can find, question, connect, and use. Saving an image is a signal of interest, not proof of belief or endorsement. The long-term product is a thinking partner and execution aid; the first builds should prove value in small steps.
+MindVault helps you find a screenshot, check an answer against the original, and put the idea to use. Save a plan with its sources and come back later to record what happened. Your library stays on your Mac.
 
 ## Project status
 
@@ -8,17 +8,23 @@ The **current MindVault app** is the React/Vite + FastAPI implementation under `
 
 **What can I use today?** Open [Today’s briefing](next/README.md#todays-briefing) on Home, rate any result in **All related**, and check [Analytics](next/README.md#library-analytics-and-history) for coverage, use and feedback. Notes, ratings and goal links are optional.
 
+Choose **Use this idea** on a screenshot or **Use this answer** beneath a cited reply. [Actions](next/README.md#apply-and-track) keeps the sources with your task, decision, draft or experiment. Schedule a check-in on Home and record what happened. **Analytics → Knowledge impact** shows the results.
+
+In **My library**, [manage categories](next/README.md#manage-categories), preview local AI suggestions for matching rules and [review existing screenshots](next/README.md#category-suggestions). Choose [Auto-file](next/README.md#auto-file) for any category to assign strong matches on future uploads. [Local vision](next/README.md#local-vision) can help categorize image-heavy screenshots alongside OCR.
+
+Open [Ideas](next/README.md#category-ideas) to explore recurring subjects that could become new categories. Expand [Matching confidence](next/README.md#matching-confidence) under an active category to see how your decisions affect its thresholds. The [product evaluation](product-evolution.md#product-evaluation) covers category features, actions, outcomes and remaining checks.
+
 **Why do search, goals and Ask show different results?** [How MindVault finds screenshots](next/retrieval.md) follows an FDE search through the library, explains [when filters apply](next/retrieval.md#when-filters-apply) and shows [how keyword and semantic rankings combine](next/retrieval.md#how-hybrid-search-ranks-results).
 
 The earlier Python prototype in `app/` on port `8765` is **retired and stopped**. Its separate PostgreSQL 14.20 service is also stopped; its local data files remain under `.mindvault-local/` and were not deleted. Do not restart that prototype.
 
 ## Product evolution
 
-[![How MindVault evolved, from a saved screenshot to an answer you can check](product-evolution.png)](product-evolution.md)
+[![How MindVault evolved from saving a recipe to trying it and recording the result](product-evolution.png)](product-evolution.md)
 
-Follow a saved recipe through [five illustrated chapters](product-evolution.md), from the first Mac prototype to answers you can check against the original. In the app footer, open **Product evolution** and choose **Try it live** to follow a screenshot from your own library. Each chapter links to the decisions behind it. [Decisions and gaps](decisions.md) summarizes the choices in effect today.
+Follow a recipe through [seven illustrated chapters](product-evolution.md). See how the first Mac prototype grew to support iPhone Safari, cited answers, feedback, actions and outcome reviews. In the app footer, open **Product evolution** to explore the decisions behind each chapter. **Try it live** lets you follow your own screenshot through the same steps. [Decisions and gaps](decisions.md) summarizes the choices in effect today.
 
-[Download the seven-slide PowerPoint](evolution/MindVault-evolution.pptx) · [Browse the illustrations](evolution/)
+[Download the nine-slide PowerPoint](evolution/MindVault-evolution.pptx) · [Browse the illustrations](evolution/) · [See the capability map](mindvault-capabilities.png)
 
 ## Product decisions
 
@@ -34,8 +40,8 @@ Follow a saved recipe through [five illustrated chapters](product-evolution.md),
 |---|---|---|
 | 1. Capture and remember | Import selected images or ZIP archives, preserve originals, review OCR and local category suggestions, tag, delete, and search | Current app |
 | 2. Ask and understand | Search by meaning, ask questions, see cited screenshots and excerpts | Current app |
-| 3. Think and challenge | Surface assumptions and tensions; let the user correct, reject, or annotate | Later |
-| 4. Connect and act | Link screenshots to a goal or project and find them together in [My library](next/README.md#using-my-library) | Manual links and filters are available. Turning a saved insight into an action is planned. |
+| 3. Challenge | Identify assumptions and conflicting claims across sources | On hold |
+| 4. Connect and act | Turn saved knowledge into actions, follow up and record results. Link a goal or project if useful. | [Apply and Track](next/README.md#apply-and-track) are available, including optional local AI suggestions and outcome feedback. |
 | 5. Proactive partner | Discover relevant screenshots, revisit older material and learn from feedback | [Goal suggestions](next/README.md#finding-suggestions-for-a-goal), the [topic map](next/README.md#exploring-topics-and-the-library-map), a daily in-app briefing and local analytics are available. Validate usefulness in daily use before adding notifications. |
 | 6. iPhone and trusted sync | Native user-selected Photos capture, then design trusted sync and recovery | Later |
 
@@ -48,7 +54,8 @@ The [architecture guide](next/architecture.md) maps the screens to their API rou
 ```text
 React/Vite web app  →  FastAPI JSON API  →  Python application services
                                             ├─ local OCR via Tesseract
-                                            ├─ local Ollama embeddings/chat (optional)
+                                            ├─ local Ollama embeddings, chat, category and action drafts (optional)
+                                            ├─ local Qwen3-VL for selected screenshots (optional)
                                             ├─ product-evolution.md for the decision timeline
                                             └─ PostgreSQL 17
                                                ├─ pgvector vector columns

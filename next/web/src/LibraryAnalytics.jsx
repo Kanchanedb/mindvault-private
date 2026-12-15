@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import './LibraryAnalytics.css'
+import { origins } from './Actions'
 
 const numbers = new Intl.NumberFormat()
 const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })
@@ -12,6 +13,49 @@ function Bar({ value, total }) {
   return <span className="analytics-track" aria-hidden="true">
     <span style={{ width: total ? `${100 * value / total}%` : '0%' }} />
   </span>
+}
+
+function KnowledgeImpact({ impact }) {
+  const [group, setGroup] = useState('goals')
+  const counts = impact.totals
+  return <section className="analytics-panel knowledge-impact" aria-labelledby="impact-title">
+    <div className="analytics-line">
+      <h2 id="impact-title">Knowledge impact</h2>
+      <a href="#actions">View actions →</a>
+    </div>
+    {!counts.created ? <p>Create an action from a screenshot or answer to track what you try and how it works out.</p> : <>
+      <dl className="impact-counts">
+        <Metric label="Actions created" value={counts.created} />
+        <Metric label="Done" value={counts.done} />
+        <Metric label="Outcomes recorded" value={counts.reviewed} />
+        <Metric label="Screenshots used" value={counts.sources_used} />
+      </dl>
+      <p>{counts.in_progress} in progress · {counts.pending_review} done and awaiting review · {counts.due} due for review · {counts.cancelled} cancelled</p>
+      <p>Each completed use counts once. Screenshots used counts distinct sources of done actions. Quick Applied marks stay separate.</p>
+      <div className="analytics-line impact-breakdown">
+        <h3>{counts.reviewed ? counts.worked + ' of ' + counts.reviewed + ' reviewed actions worked' : 'No outcomes recorded yet'}</h3>
+        <select aria-label="Group knowledge impact" value={group} onChange={e => setGroup(e.target.value)}>
+          <option value="goals">By goal or project</option>
+          <option value="categories">By source category</option>
+          <option value="origins">By starting point</option>
+          <option value="months">By review month</option>
+        </select>
+      </div>
+      {counts.reviewed > 0 && <>
+        <div className="impact-bar" aria-hidden="true">
+          {['worked', 'partial', 'didnt_work'].map(key => <span key={key} style={{ flex: counts[key] }} />)}
+        </div>
+        <p>{counts.worked} worked · {counts.partial} partially worked · {counts.didnt_work} didn’t work</p>
+      </>}
+      {impact[group].map(row => <div className="impact-line" key={(row.kind || '') + row.name}>
+        <strong>{group === 'origins' ? origins[row.name] : row.name ? (row.kind === 'project' ? 'Project · ' : '') + row.name : 'No linked goal'}</strong>
+        <span>{group !== 'months' && row.done + ' of ' + row.created + ' done · '}
+          {row.reviewed ? row.worked + ' worked · ' + row.partial + ' partial · ' + row.didnt_work + ' didn’t work' : 'No outcomes yet'}</span>
+      </div>)}
+      {group === 'categories' && <p>Each action appears once in each current source category. Totals can overlap.</p>}
+      {group === 'months' && <p>Up to six recent months with results, by latest review date in UTC.</p>}
+    </>}
+  </section>
 }
 
 function Coverage({ summary }) {
@@ -37,6 +81,26 @@ function Coverage({ summary }) {
       <Metric label="Without a note" value={without_notes} />
     </dl>
     <p>Links and notes are optional. A screenshot can count in both groups.</p>
+  </section>
+}
+
+function CategoryStats({ counts, total, onBrowse }) {
+  const { assigned, protected: kept, accepted, rejected } = counts
+  const decisions = accepted + rejected
+  return <section className="analytics-panel">
+    <h2>Category coverage</h2>
+    <p>{numbers.format(assigned)} of {numbers.format(total)} filed · {percent.format(assigned / total)}</p>
+    <Bar value={assigned} total={total} />
+    <dl className="analytics-context">
+      <Metric label="Choices protected" value={kept} />
+      <Metric label="Unsorted" value={total - assigned} />
+      <Metric label="Accepted" value={accepted} />
+      <Metric label="Dismissed or corrected" value={rejected} />
+    </dl>
+    <p>{decisions
+      ? `${percent.format(accepted / decisions)} accepted across ${decisions} category decisions. Each screenshot and category pair counts once.`
+      : 'Review suggestions in My library to measure how often the matches help.'}</p>
+    {total > assigned && <button className="link-button" onClick={() => onBrowse({ category: 'Unsorted' })}>View unsorted screenshots →</button>}
   </section>
 }
 
@@ -151,9 +215,11 @@ export default function LibraryAnalytics({ api, onBrowse, librarySize, refreshTo
             <h2>No screenshots saved yet</h2>
             <p>Use Add screenshots to get started. Your library coverage and feedback will appear here.</p>
           </div>}
+      {report.impact && <KnowledgeImpact impact={report.impact} />}
       <div className="analytics-grid">
         {summary.total > 0 && <>
           <Coverage summary={summary} />
+          {report.categorization && <CategoryStats counts={report.categorization} total={summary.total} onBrowse={onBrowse} />}
           <Feedback feedback={report.feedback} />
           <Breakdown categories={report.categories} total={summary.total} onBrowse={onBrowse} />
         </>}

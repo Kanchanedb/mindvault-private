@@ -4,12 +4,29 @@ import TopicCards from './TopicCards'
 import GoalSuggestions, { GoalFeedbackActions, TopicMatch } from './GoalSuggestions'
 import DailyBriefing from './DailyBriefing'
 import LibraryAnalytics from './LibraryAnalytics'
+import CategoryReview, { CategoryForm, VisualContext } from './CategoryReview'
+import ManageCategories from './ManageCategories'
+import { useCategoryIdeas } from './CategoryIdeas'
 import ProductEvolution from './ProductEvolution'
 import ActivityHistory from './ActivityHistory'
+import { ActionProvider, ActionsPage, UseIdea } from './Actions'
+import homeIcon from './icons/home.svg'
+import libraryIcon from './icons/library.svg'
+import askIcon from './icons/ask.svg'
+import actionsIcon from './icons/actions.svg'
+import analyticsIcon from './icons/analytics.svg'
+
+const navigation = [
+  { page: 'home', label: 'Home', icon: homeIcon },
+  { page: 'library', label: 'My library', icon: libraryIcon },
+  { page: 'ask', label: 'Ask your library', icon: askIcon },
+  { page: 'actions', label: 'Actions', icon: actionsIcon },
+  { page: 'analytics', label: 'Analytics', icon: analyticsIcon },
+]
 
 function libraryRoute() {
   const [page, topicId] = window.location.hash.slice(1).split('/')
-  const view = ['library', 'map', 'ask', 'analytics', 'evolution'].includes(page) ? page : 'home'
+  const view = ['library', 'map', 'categories', 'ask', 'actions', 'analytics', 'evolution'].includes(page) ? page : 'home'
   return { view, topicId: view === 'map' ? topicId || null : null }
 }
 
@@ -17,15 +34,17 @@ const api = async (url, options) => {
   const response = await fetch(url, options)
   const payload = await response.json()
   if (response.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event('mindvault-auth-required'))
-  if (!response.ok) throw new Error(payload.detail || payload.error || 'MindVault could not complete that action.')
+  if (!response.ok) {
+    const detail = Array.isArray(payload.detail) ? payload.detail.map(item => item.msg).join(' ') : payload.detail
+    throw new Error(detail || payload.error || 'MindVault could not complete that action.')
+  }
   return payload
 }
 
-const categoryOptions = ['Unsorted', 'AI & Technology', 'Food & Recipes', 'Business & Work', 'Learning & Ideas']
-
 function sourcesCitedByAnswer(answer, sources = []) {
   const citedNumbers = new Set([...String(answer ?? '').matchAll(/\[(\d+)\]/g)].map((match) => Number(match[1])))
-  return sources.filter((source, index) => citedNumbers.has(Number(source.citation_number ?? index + 1)))
+  return sources.map((source, index) => ({ ...source, citation_number: Number(source.citation_number ?? index + 1) }))
+    .filter(source => citedNumbers.has(source.citation_number))
 }
 
 async function askLibrary(question, signal) {
@@ -53,12 +72,14 @@ function excerptFromText(text, title) {
 
 function reviewStatus(status) {
   if (status === 'confirmed') return { label: 'Reviewed by you', description: 'You saved this screenshot from the review editor.' }
-  if (status === 'suggested') return { label: 'Check category', description: 'MindVault suggested this category from OCR text using local keyword rules.' }
-  return { label: 'Needs a category', description: 'No category matched the OCR text. Choose one if useful, or leave it Unsorted.' }
+  if (status === 'category_confirmed') return { label: 'Category confirmed', description: 'You chose this category. You can still review the text.' }
+  if (status === 'suggested') return { label: 'Check category', description: 'MindVault proposed this label. Keep it or choose another.' }
+  return { label: 'Needs a category', description: 'Check category suggestions, pick a category or leave this screenshot Unsorted.' }
 }
 
 function ScreenshotPreview({ id, title, caption, goalId, onClose }) {
   const ref = useRef(null)
+  const stageRef = useRef(null)
   const counted = useRef(false)
   const [warning, setWarning] = useState('')
   const titleId = useId()
@@ -72,17 +93,26 @@ function ScreenshotPreview({ id, title, caption, goalId, onClose }) {
     }).catch(() => setWarning('This open could not be recorded locally.'))
   }
   useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
+    if (!ref.current.open) {
+      ref.current.showModal()
+      stageRef.current.focus({ preventScroll: true })
+    }
   }, [])
   return <dialog ref={ref} className="screenshot-dialog" aria-labelledby={titleId}
     onClose={onClose} onClick={event => { if (event.target === ref.current) ref.current.close() }}>
     <header className="screenshot-preview-header">
-      <div><h2 id={titleId}>{title}</h2><p>{caption}</p>{warning && <p role="status">{warning}</p>}</div>
-      <button className="quiet-button" type="button" onClick={() => ref.current.close()}>Close preview</button>
+      <div>
+        <h2 id={titleId} title={title}>{title}</h2>
+        <p className="preview-caption" title={caption}>{caption}</p>
+        {warning && <p role="status">{warning}</p>}
+      </div>
+      <button className="quiet-button" type="button" aria-label="Close preview" onClick={() => ref.current.close()}>Close</button>
     </header>
-    <div className="screenshot-preview-stage"><img src={`/api/assets/${id}/image`} onLoad={recordOpen}
-      onError={() => setWarning('The original could not be loaded. Try reopening the screenshot.')}
-      alt={`Original screenshot: ${title}`} /></div>
+    <div ref={stageRef} className="screenshot-preview-stage" tabIndex={0} role="region" aria-label="Screenshot viewer">
+      <img src={`/api/assets/${id}/image`} onLoad={recordOpen}
+        onError={() => setWarning('The original could not be loaded. Try reopening the screenshot.')}
+        alt={`Original screenshot: ${title}`} />
+    </div>
   </dialog>
 }
 
@@ -117,7 +147,7 @@ function MatchIndicator({ asset }) {
   </div>
 }
 
-function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpenSource, onTopicAction, selectedGoalId, onCreateCategory, onCreateGoal, onSave, onDelete, onRetryOcr, onRetryEmbedding }) {
+function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpenSource, onTopicAction, selectedGoalId, onCreateCategory, onCreateGoal, onSave, onDelete, onRetryOcr, onRetryEmbedding, onVisionChanged }) {
   const initialTitle = asset.title?.trim() || titleFromText(asset.extracted_text || '', asset.original_name)
   const [title, setTitle] = useState(initialTitle)
   const [text, setText] = useState(asset.extracted_text || '')
@@ -129,9 +159,8 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpe
   const [expanded, setExpanded] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [addingCategory, setAddingCategory] = useState(false)
-  const [newCategory, setNewCategory] = useState('')
-  const [categoryError, setCategoryError] = useState('')
-  const [creatingCategory, setCreatingCategory] = useState(false)
+  const [editError, setEditError] = useState('')
+  const [originalCategory, setOriginalCategory] = useState(asset.category)
   const [creatingLinkedGoal, setCreatingLinkedGoal] = useState(false)
   const [linkedGoalName, setLinkedGoalName] = useState('')
   const [linkedGoalKind, setLinkedGoalKind] = useState('goal')
@@ -148,8 +177,13 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpe
         : 'No text detected'
 
   useEffect(() => {
-    if (!expanded) setGoalId(asset.goal_id || '')
-  }, [asset.goal_id, expanded])
+    if (expanded) return
+    setGoalId(asset.goal_id || '')
+    setCategory(asset.category || 'Unsorted')
+    setOriginalCategory(asset.category)
+    setText(asset.extracted_text || '')
+    setEditError('')
+  }, [asset.goal_id, asset.category, asset.extracted_text, expanded])
 
   async function rateMatch(item, action) {
     setFeedbackBusy(true)
@@ -163,39 +197,39 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpe
     }
   }
 
-  async function save() {
+  async function save(findCategories = false) {
     setSaving(true)
+    setEditError('')
     try {
-      await onSave(asset.id, { title, extracted_text: text, why_saved: whySaved, goal_id: goalId || null, category, tags: tags.split(',') })
+      await onSave(asset.id, { title, extracted_text: text, why_saved: whySaved, goal_id: goalId || null,
+        category, original_category: originalCategory, tags: tags.split(','), find_categories: findCategories })
       setExpanded(false)
+    } catch (err) {
+      setEditError(err.message)
     } finally { setSaving(false) }
   }
 
   async function retryOcr() {
     setSaving(true)
-    try { await onRetryOcr(asset.id) }
-    finally { setSaving(false) }
+    setEditError('')
+    try {
+      const updated = await onRetryOcr(asset.id)
+      setText(updated.extracted_text)
+      setOriginalCategory(updated.category)
+      if (category === originalCategory) setCategory(updated.category)
+    } catch (err) {
+      setEditError(err.message)
+    } finally { setSaving(false) }
   }
 
   async function remove() {
-    if (window.confirm(`Delete ${asset.original_name} and its local original?`)) await onDelete(asset.id)
+    if (window.confirm(`Delete ${asset.original_name} and its local original? Linked actions and your results will remain. Saved answers that cite this image will be removed.`)) await onDelete(asset.id)
   }
 
-  async function addCategory() {
-    const name = newCategory.trim()
-    if (!name || creatingCategory) return
-    setCreatingCategory(true)
-    setCategoryError('')
-    try {
-      const savedName = await onCreateCategory(name)
-      setCategory(savedName)
-      setNewCategory('')
-      setAddingCategory(false)
-    } catch (error) {
-      setCategoryError(error.message)
-    } finally {
-      setCreatingCategory(false)
-    }
+  async function addCategory(fields) {
+    const savedName = await onCreateCategory(fields, true)
+    setCategory(savedName)
+    setAddingCategory(false)
   }
 
   async function addLinkedGoal() {
@@ -231,9 +265,12 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpe
         </div>}
         {(asset.why_saved || asset.goal_name) && <div className="asset-personal-context">{asset.why_saved && <p><b>Your note:</b> {asset.why_saved}</p>}{asset.goal_name && <span>Linked {asset.goal_kind || 'goal/project'}: {asset.goal_name}</span>}</div>}
         <p className="asset-filename">File: {asset.original_name}</p>
+        <div className="action-row">
         <button className="quiet-button review-button" type="button" disabled={feedbackBusy} aria-expanded={expanded} aria-controls={`editor-${asset.id}`} onClick={() => setExpanded(open => !open)}>
           {expanded ? 'Close editor' : asset.review_status === 'confirmed' ? 'Edit details' : 'Review screenshot'}
         </button>
+        {!expanded && !(showMatchIndicator && match?.goal) && <UseIdea sources={[asset]} goalId={asset.goal_id} />}
+        </div>
       </div>
     </div>
     {expanded && <div className="asset-editor" id={`editor-${asset.id}`}>
@@ -241,6 +278,7 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpe
       <div className="title-edit-row"><input id={`title-${asset.id}`} value={title} onChange={event => setTitle(event.target.value)} maxLength={120} /><button className="plain-button" type="button" onClick={() => setTitle(titleFromText(text, asset.original_name))}>Use suggested title</button></div>
       <label className="field-label" htmlFor={`ocr-${asset.id}`}>Extracted text <span>Search works automatically. Edit this only if you spot a mistake.</span></label>
       <textarea id={`ocr-${asset.id}`} value={text} onChange={event => setText(event.target.value)} placeholder="OCR text appears here. You can correct it." />
+      <VisualContext api={api} assetId={asset.id} onChanged={onVisionChanged} />
       <label className="field-label personal-context-label" htmlFor={`why-${asset.id}`}>Your note · why you saved this <span>Kept separate from screenshot text and AI interpretations</span></label>
       <textarea id={`why-${asset.id}`} className="personal-note" value={whySaved} onChange={event => setWhySaved(event.target.value)} placeholder="Optional: what caught your attention, or how you might use it…" maxLength={2000} />
       <div className="edit-row">
@@ -254,12 +292,7 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpe
             {categories.map(option => <option key={option} value={option}>{option}</option>)}
             <option value="__add_new__">＋ Add a category…</option>
           </select>
-          {addingCategory && <div className="category-create-row">
-            <input aria-label="New category name" value={newCategory} onChange={event => setNewCategory(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCategory() } }} placeholder="e.g. Health & wellbeing" maxLength={80} autoFocus />
-            <button className="quiet-button" type="button" onClick={addCategory} disabled={!newCategory.trim() || creatingCategory}>{creatingCategory ? 'Adding…' : 'Add'}</button>
-            <button className="plain-button" type="button" onClick={() => { setAddingCategory(false); setNewCategory(''); setCategoryError('') }}>Cancel</button>
-          </div>}
-          {categoryError && <p className="category-error" role="alert">{categoryError}</p>}
+          {addingCategory && <CategoryForm api={api} inline onSave={addCategory} onCancel={() => setAddingCategory(false)} />}
         </div>
         <label htmlFor={`tags-${asset.id}`}>Tags
           <input id={`tags-${asset.id}`} value={tags} onChange={event => setTags(event.target.value)} placeholder="Separate tags with commas" />
@@ -283,8 +316,11 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpe
           </div>}
         </div>
       </div>
+      {editError && <p role="alert" className="category-error">{editError}</p>}
       <div className="asset-actions">
-        <button className="primary-button" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save & mark reviewed'}</button>
+        {!['confirmed', 'category_confirmed'].includes(asset.review_status) && category === originalCategory &&
+          <button className="quiet-button" onClick={() => save(true)} disabled={saving || addingCategory}>Save &amp; find matches</button>}
+        <button className="primary-button" onClick={() => save()} disabled={saving || addingCategory}>{saving ? 'Saving…' : 'Save & mark reviewed'}</button>
         {!text && <button className="quiet-button" onClick={retryOcr} disabled={saving}>{saving ? 'Reading…' : 'Retry local OCR'}</button>}
         {Boolean(text.trim()) && asset.embedding_status !== 'ready' && <button className="quiet-button" onClick={() => onRetryEmbedding(asset.id)} disabled={saving}>Retry local semantic indexing</button>}
         <button className="danger-button" onClick={remove} disabled={saving}>Delete Screenshot</button>
@@ -320,7 +356,8 @@ export default function App() {
   const [{ view, topicId }, setRoute] = useState(libraryRoute)
   const [assets, setAssets] = useState([])
   const [librarySummary, setLibrarySummary] = useState({ total_count: 0, library_total_count: 0, category_count: 0, page: 1, page_size: 24, page_count: 0 })
-  const [categories, setCategories] = useState(categoryOptions)
+  const [categories, setCategories] = useState([])
+  const [archivedCategories, setArchivedCategories] = useState([])
   const [goals, setGoals] = useState([])
   const [query, setQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -329,8 +366,7 @@ export default function App() {
   const [selectedGoalId, setSelectedGoalId] = useState('')
   const [showGoalForm, setShowGoalForm] = useState(false)
   const [showCategoryForm, setShowCategoryForm] = useState(false)
-  const [newLibraryCategory, setNewLibraryCategory] = useState('')
-  const [libraryCategoryError, setLibraryCategoryError] = useState('')
+  const [categoryScan, setCategoryScan] = useState(null)
   const [topicData, setTopicData] = useState(null)
   const [topicError, setTopicError] = useState('')
   const [topicLoading, setTopicLoading] = useState(true)
@@ -348,6 +384,7 @@ export default function App() {
   const [captureOpen, setCaptureOpen] = useState(false)
   const [captureWhy, setCaptureWhy] = useState('')
   const [captureGoal, setCaptureGoal] = useState('')
+  const [captureVision, setCaptureVision] = useState(false)
   const [newGoalName, setNewGoalName] = useState('')
   const [newGoalKind, setNewGoalKind] = useState('goal')
   const [goalError, setGoalError] = useState('')
@@ -356,6 +393,8 @@ export default function App() {
   const assetLoadSequence = useRef(0)
   const lastAssetRequest = useRef([])
   const total = librarySummary.library_total_count
+  const discovery = useCategoryIdeas(api,
+    authState === 'signed-in' && ['library', 'categories'].includes(view) ? view : null, total, categoryScan)
   const categoryCount = librarySummary.category_count
   const visibleAssets = assets
   const selectedGoal = goals.find(item => item.id === selectedGoalId)
@@ -405,6 +444,17 @@ export default function App() {
   async function loadCategories() {
     const result = await api('/api/categories')
     setCategories(result.items)
+    setArchivedCategories(result.archived || [])
+    return [...result.items, ...(result.archived || [])]
+  }
+
+  async function refreshCategories() {
+    discovery.refresh()
+    const names = await loadCategories()
+    const filter = names.includes(categoryFilter) ? categoryFilter : 'all'
+    setCategoryFilter(filter)
+    setPage(1)
+    await Promise.all([loadAssets(query, 1, filter), loadTopics()])
   }
 
   async function loadGoals() {
@@ -440,27 +490,28 @@ export default function App() {
     setShowGoalForm(true)
   }
 
-  async function createCategory(name) {
+  async function createCategory(fields, inline = false) {
     const result = await api('/api/categories', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields),
     })
-    setCategories(current => current.some(item => item.toLocaleLowerCase() === result.name.toLocaleLowerCase())
+    setCategories(current => current.includes(result.name)
       ? current
       : [...current, result.name].sort((a, b) => a.localeCompare(b)))
-    setNotice(result.created ? `Category added. Save changes to assign it to this screenshot.` : `Using existing category: ${result.name}`)
+    setCategoryScan({ name: result.name, report: result.report, inline })
+    setShowCategoryForm(false)
+    const count = result.report.matches.filter(match => match.category === result.name).length
+    const message = result.created ? 'Category added.' : 'Category already exists. Existing settings kept.'
+    setNotice(message + ' ' + result.report.total + ' checked · ' + count + ' matches for ' + result.name + '.' +
+      (inline ? ' Save the screenshot to confirm this category.' : ''))
     return result.name
   }
 
-  async function addLibraryCategory(event) {
-    event.preventDefault()
-    const name = newLibraryCategory.trim()
-    if (!name) return
-    setLibraryCategoryError('')
-    try {
-      await createCategory(name)
-      setNewLibraryCategory('')
-      setShowCategoryForm(false)
-    } catch (error) { setLibraryCategoryError(error.message) }
+  async function refreshCategoryResults() {
+    discovery.refresh()
+    const params = [...lastAssetRequest.current]
+    params[1] = 1
+    setPage(1)
+    await Promise.all([loadAssets(...params), loadTopics()])
   }
 
   async function loadTopics() {
@@ -538,9 +589,24 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [query, categoryFilter, sortOrder, page, selectedGoalId, authState])
 
+  useEffect(() => {
+    if (view !== 'library' || authState !== 'signed-in') {
+      setCategoryScan(null)
+      setShowCategoryForm(false)
+      return
+    }
+    const refresh = () => {
+      if (!document.hidden) loadCategories().catch(error => setNotice(error.message))
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [view, authState])
+
   function startCapture() {
     setCaptureWhy('')
     setCaptureGoal('')
+    setCaptureVision(false)
     setCaptureOpen(true)
   }
 
@@ -552,12 +618,15 @@ export default function App() {
   }, [captureOpen])
 
   async function uploadFiles(files) {
+    if (!files.length || busy) return
     setBusy(true)
+    setCaptureOpen(false)
     setNotice('')
     let added = 0
     let duplicates = 0
     let skippedEntries = 0
     const failures = []
+    const newIds = []
     try {
       for (const file of files) {
         const body = new FormData()
@@ -568,18 +637,35 @@ export default function App() {
           if (file.name.toLowerCase().endsWith('.zip')) {
             const result = await api('/api/import-zip', { method: 'POST', body })
             added += result.items.filter(item => !item.duplicate).length
+            newIds.push(...result.items.filter(item => !item.duplicate).map(item => item.id))
             duplicates += result.items.filter(item => item.duplicate).length
             skippedEntries += result.skipped
           } else {
             const result = await api('/api/assets', { method: 'POST', body })
             if (result.duplicate) duplicates += 1
-            else added += 1
+            else { added += 1; newIds.push(result.id) }
           }
         } catch (error) {
           failures.push(`${file.name}: ${error.message}`)
         }
       }
       const summary = []
+      if (captureVision && newIds.length) {
+        let analyzed = 0
+        let lastError = ''
+        for (const [index, id] of newIds.entries()) {
+          setNotice(`Screenshots saved. Analyzing image ${index + 1} of ${newIds.length} on your Mac. Keep this tab open.`)
+          try {
+            await api(`/api/assets/${id}/vision?on_upload=true`, { method: 'POST' })
+            analyzed++
+          } catch (err) {
+            lastError = err.message
+          }
+        }
+        summary.push(`Visual context saved for ${analyzed} of ${newIds.length}.`)
+        if (lastError) summary.push(lastError)
+      }
+      if (added) setCategoryScan({})
       if (added) summary.push(`${added} screenshot${added === 1 ? '' : 's'} added.`)
       if (duplicates) summary.push(`${duplicates} already in your library.`)
       if (skippedEntries) summary.push(`${skippedEntries} ZIP entr${skippedEntries === 1 ? 'y' : 'ies'} skipped.`)
@@ -603,24 +689,29 @@ export default function App() {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
     })
     setNotice('Screenshot details saved locally.')
+    setCategoryScan(changes.find_categories ? { assetId: id } : {})
     await Promise.all([loadAssets(), loadTopics(), loadGoals()])
   }
 
   async function deleteAsset(id) {
     await api(`/api/assets/${id}`, { method: 'DELETE' })
     setNotice('Screenshot and local original deleted.')
+    setCategoryScan({})
     await Promise.all([loadAssets(), loadTopics(), loadGoals()])
   }
 
   async function retryOcr(id) {
-    await api(`/api/assets/${id}/ocr`, { method: 'POST' })
+    const updated = await api(`/api/assets/${id}/ocr`, { method: 'POST' })
+    setCategoryScan({})
     setNotice('Local OCR complete. Review the extracted text.')
     await Promise.all([loadAssets(), loadTopics()])
+    return updated
   }
 
   async function retryEmbedding(id) {
     try {
       const result = await api(`/api/assets/${id}/embedding`, { method: 'POST' })
+      setCategoryScan({})
       setNotice(result.embedding_status === 'ready' ? 'Local semantic index refreshed.' : 'Local embedding model is unavailable; keyword search still works.')
       await Promise.all([loadAssets(), loadTopics()])
     } catch (error) { setNotice(error.message) }
@@ -636,7 +727,7 @@ export default function App() {
     try {
       const result = await askLibrary(prompt)
       setMessages(old => [...old, {
-        role: 'assistant', text: result.answer, search: result.library_search,
+        role: 'assistant', text: result.answer, search: result.library_search, question: prompt,
         sources: result.sources,
       }])
     } catch (error) { setMessages(old => [...old, { role: 'assistant', text: error.message, sources: [] }]) }
@@ -646,27 +737,32 @@ export default function App() {
   if (authState === 'checking') return <main className="signin-shell"><p>Opening MindVault…</p></main>
   if (authState !== 'signed-in') return <SignIn configured={authState !== 'not-configured'} onLogin={login} />
 
-  return <div className="app-shell">
+  const activeSection = ['map', 'categories'].includes(view) ? 'library' : view
+  return <ActionProvider api={api} goals={goals} onOpen={openSource}
+    onView={() => { navigate('actions'); window.scrollTo(0, 0) }}
+    onChanged={() => {
+      setBriefingVersion(v => v + 1)
+      setGoalVersion(v => v + 1)
+      setActivityVersion(v => v + 1)
+    }}>
+    <div className="app-shell">
     <aside className="sidebar">
       <a className="brand" href="#home" onClick={() => navigate('home')}><img className="brand-symbol" src="/icons/mindvault-512.png" alt="" /><span>mindvault<small>YOUR IDEAS, CONNECTED</small></span></a>
       <div className="nav-label">YOUR SPACE</div>
       <nav>
-        <button className={view === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('home')}><span>⌂</span> Home</button>
-        <button className={(view === 'library' || view === 'map') ? 'nav-item active' : 'nav-item'} onClick={() => navigate('library')}><span>▤</span> My library <b>{total}</b></button>
-        <button className={view === 'ask' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('ask')}><span>✳</span> Ask your library</button>
-        <button className={view === 'analytics' ? 'nav-item active' : 'nav-item'}
-          aria-current={view === 'analytics' ? 'page' : undefined} onClick={() => navigate('analytics')}>
-          <span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 20 20" fill="none"
-            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M2.5 2.5v15h15M6 14v-4m5 4V4m5 10V7" />
-          </svg></span> Analytics
-        </button>
+        {navigation.map(({ page, label, icon }) => (
+          <button key={page} className={activeSection === page ? 'nav-item active' : 'nav-item'}
+            aria-current={activeSection === page ? 'page' : undefined} onClick={() => navigate(page)}>
+            <img src={icon} alt="" /> {label}
+            {page === 'library' && <b>{total}</b>}
+          </button>
+        ))}
       </nav>
       <div className="sidebar-bottom"><span className="privacy-dot" /> Stored on this Mac <small>Learning prototype</small></div>
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div><span className="micro">{view === 'evolution' ? 'MINDVAULT · VISUAL GUIDE' : 'YOUR SCREENSHOT LIBRARY'}</span><h1>{view === 'evolution' ? 'Product evolution' : view === 'analytics' ? 'Library analytics' : view === 'home' ? 'Your daily overview' : (view === 'library' || view === 'map') ? 'Your screenshot library.' : 'Ask your library.'}</h1></div><div className="topbar-actions"><button className="primary-button" onClick={startCapture} disabled={busy}>＋ Add screenshots</button><button className="plain-button" onClick={logout}>Sign out</button></div><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden onChange={event => uploadFiles(Array.from(event.target.files || []))} /></header>
+      <header className="topbar"><div><span className="micro">{view === 'evolution' ? 'MINDVAULT · VISUAL GUIDE' : 'YOUR SCREENSHOT LIBRARY'}</span><h1>{view === 'evolution' ? 'Product evolution' : view === 'categories' ? 'Manage categories' : view === 'actions' ? 'Actions' : view === 'analytics' ? 'Library analytics' : view === 'home' ? 'Your daily overview' : (view === 'library' || view === 'map') ? 'Your screenshot library.' : 'Ask your library.'}</h1></div><div className="topbar-actions"><button className="primary-button" onClick={startCapture} disabled={busy}>＋ Add screenshots</button><button className="plain-button" onClick={logout}>Sign out</button></div><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden onChange={event => uploadFiles(Array.from(event.target.files || []))} /></header>
 
       <dialog ref={captureDialogRef} className="capture-dialog" aria-labelledby="capture-title" onClose={() => setCaptureOpen(false)}>
         <form method="dialog" className="capture-modal" onSubmit={event => { event.preventDefault(); if (uploadRef.current) { uploadRef.current.click() } }}>
@@ -678,11 +774,16 @@ export default function App() {
           <div className="new-goal-row"><select aria-label="New item type" value={newGoalKind} onChange={event => setNewGoalKind(event.target.value)}><option value="goal">Goal</option><option value="project">Project</option></select><input aria-label="New goal or project name" value={newGoalName} onChange={event => setNewGoalName(event.target.value)} placeholder="Create a goal or project" maxLength={120} /><button type="button" className="quiet-button" onClick={createGoal} disabled={!newGoalName.trim()}>Create</button></div>
           {goalError && <p className="category-error" role="alert">{goalError}</p>}
           <p className="batch-note">This note and link will apply to each selected image in this batch. You can edit either later.</p>
+          <label className="vision-option"><input type="checkbox" checked={captureVision} onChange={event => setCaptureVision(event.target.checked)} />
+            Use local vision for these images</label>
+          <p className="batch-note">Optional. Adds visual context for category suggestions and takes extra time per image. Keep this tab open until it finishes.</p>
           <div className="capture-actions"><button type="button" className="plain-button" onClick={() => setCaptureOpen(false)}>Cancel</button><button type="submit" className="primary-button">Choose screenshots</button></div>
         </form>
       </dialog>
 
       {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice('')}>×</button></div>}
+
+      {view === 'actions' && <ActionsPage />}
 
       {view === 'analytics' && <>
         <LibraryAnalytics api={api} librarySize={total} refreshToken={activityVersion}
@@ -708,13 +809,27 @@ export default function App() {
         <TopicCards data={topicData} loading={topicLoading} error={topicError} onRefresh={loadTopics}
           onFeedback={saveTopicFeedback} onExploreTopic={id => navigate('map', id)} onOpenAsset={setPreviewId} />
         <div className="section-title"><div><span className="micro">RECENTLY KEPT</span><h2>From your library</h2></div><button className="link-button" onClick={() => navigate('library')}>See everything →</button></div>
-        <div className="recent-grid">{assets.slice(0, 4).map(item => <button className="recent-card" key={item.id} onClick={() => navigate('library')}><img src={`/api/assets/${item.id}/image`} alt="" /><span><strong>{item.title || titleFromText(item.extracted_text || '', item.original_name)}</strong><small>{item.goal_name ? `${item.goal_kind}: ${item.goal_name}` : (item.category || 'Unsorted')}</small></span></button>)}</div>
+        <div className="recent-grid">{assets.slice(0, 4).map(item => {
+          const title = item.title || titleFromText(item.extracted_text || '', item.original_name)
+          return <button className="recent-card" key={item.id} onClick={() => openSource({ id: item.id, title })}>
+            <img src={`/api/assets/${item.id}/image`} alt="" />
+            <span><strong>{title}</strong><small>{item.goal_name ? `${item.goal_kind}: ${item.goal_name}` : (item.category || 'Unsorted')}</small></span>
+          </button>
+        })}</div>
       </>}
 
-      {(view === 'library' || view === 'map') && <div className="library-view-switch" role="group" aria-label="Library view">
+      {['library', 'map', 'categories'].includes(view) && <div className="library-view-switch" role="group" aria-label="Library view">
         <button type="button" aria-pressed={view === 'library'} onClick={() => navigate('library')}>List</button>
         <button type="button" aria-pressed={view === 'map'} onClick={() => navigate('map')}>Map</button>
+        <button type="button" aria-pressed={view === 'categories'} onClick={() => navigate('categories')}>Manage categories
+          {view === 'library' && discovery.count > 0 && <span className="idea-badge">{discovery.count} {discovery.count === 1 ? 'idea' : 'ideas'}</span>}
+        </button>
       </div>}
+
+      {view === 'categories' && <ManageCategories api={api} total={total} onChange={refreshCategories}
+        discovery={discovery} onOpen={openSource}
+        onBrowse={category => navigate('library', null, '', { category })}
+        onReview={category => { navigate('library'); setCategoryScan({ review: category }) }} />}
 
       {view === 'map' && <>
         {topicError && <div role="alert" className="notice">{topicError}<button type="button" onClick={loadTopics}>Retry</button></div>}
@@ -728,20 +843,23 @@ export default function App() {
           <div className="search-box"><span>⌕</span><input aria-label="Search screenshots" value={query} onChange={event => { const value = event.target.value; setQuery(value); setPage(1); setSortOrder(value.trim() ? 'relevance' : 'newest') }} placeholder="Search text, notes, filenames, tags…" />{query && <button className="search-clear" type="button" aria-label="Clear search" onClick={() => { setQuery(''); setPage(1); setSortOrder('newest') }}>×</button>}</div>
         </div>
         <div className="library-filterbar">
-          <label className="library-filter category-filter"><span>Category</span><select value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setPage(1) }}><option value="all">All categories</option>{categories.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+          <label className="library-filter category-filter"><span>Category</span><select value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setPage(1) }}><option value="all">All categories</option>{categories.map(name => <option key={name} value={name}>{name}</option>)}{archivedCategories.length > 0 && <optgroup label="Archived">{archivedCategories.map(name => <option key={name} value={name}>{name}</option>)}</optgroup>}</select></label>
           <label className="library-filter goal-filter"><span>Goal or project</span><select aria-label="Filter by goal or project" value={selectedGoalId} onChange={event => { setSelectedGoalId(event.target.value); setPage(1) }}><option value="">All goals and projects</option><optgroup label="Goals">{goals.filter(item => item.kind === 'goal').map(item => <option key={item.id} value={item.id}>{item.name} · {item.screenshot_count}</option>)}</optgroup><optgroup label="Projects">{goals.filter(item => item.kind === 'project').map(item => <option key={item.id} value={item.id}>{item.name} · {item.screenshot_count}</option>)}</optgroup></select></label>
           <label>Sort by<select value={sortOrder} onChange={event => { setSortOrder(event.target.value); setPage(1) }}>{query && <option value="relevance">Most relevant</option>}<option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="title">Title A–Z</option></select></label>
-          <button className="quiet-button category-action" type="button" onClick={() => { setShowCategoryForm(open => !open); setLibraryCategoryError('') }}>{showCategoryForm ? 'Close category form' : '＋ Add category'}</button>
+          <button className="quiet-button category-action" type="button" onClick={() => setShowCategoryForm(open => !open)}>{showCategoryForm ? 'Close category form' : '＋ Add category'}</button>
           <button className="quiet-button goal-action" type="button" onClick={() => openGoalForm('goal')}>＋ Add goal</button>
           <button className="quiet-button project-action" type="button" onClick={() => openGoalForm('project')}>＋ Add project</button>
         </div>
+        {showCategoryForm && <CategoryForm api={api} onSave={createCategory} onCancel={() => setShowCategoryForm(false)} />}
+        <CategoryReview api={api} scan={categoryScan} onOpen={openSource} onReviewed={refreshCategoryResults} />
         <details className="review-guide">
           <summary>What do the review labels mean?</summary>
           <div>
-            <p>These are workflow statuses, not tags you added. MindVault reads screenshot text locally and uses simple keyword rules to suggest a category.</p>
+            <p>MindVault uses local text, keywords and confirmed examples. Open Category suggestions to review the matches.</p>
             <ul>
               <li><b>Check category</b> — confirm or change the suggested category and OCR text.</li>
-              <li><b>Needs a category</b> — no category matched; choose one if useful, or leave it Unsorted.</li>
+              <li><b>Needs a category</b> — choose one if useful, or leave it Unsorted.</li>
+              <li><b>Category confirmed</b> — you approved the category. You can still check the screenshot text.</li>
               <li><b>Reviewed by you</b> — you saved the screenshot from the review editor.</li>
             </ul>
             <p>Open <b>Review screenshot</b>, check the extracted text and category, then choose <b>Save &amp; mark reviewed</b>.</p>
@@ -759,8 +877,7 @@ export default function App() {
             onClick={() => navigate('library', null, selectedGoal.name)}>Search all related</button>
           <button className="plain-button" type="button" onClick={() => { setSelectedGoalId(''); setPage(1) }}>Clear filter</button>
         </div>}
-        {showCategoryForm && <form className="library-category-form" onSubmit={addLibraryCategory}><label htmlFor="library-category-name">New category name</label><input id="library-category-name" value={newLibraryCategory} onChange={event => setNewLibraryCategory(event.target.value)} placeholder="e.g. Health & wellbeing" maxLength={80} autoFocus /><button className="primary-button" type="submit" disabled={!newLibraryCategory.trim()}>Add category</button><button className="plain-button" type="button" onClick={() => setShowCategoryForm(false)}>Cancel</button>{libraryCategoryError && <p role="alert">{libraryCategoryError}</p>}</form>}
-        {visibleAssets.length ? <div className="asset-grid">{visibleAssets.map(asset => <AssetCard key={asset.id} asset={asset} categories={categories} goals={goals} showMatchIndicator={Boolean(query.trim())} onOpenSource={openSource} onTopicAction={rateTopic} selectedGoalId={selectedGoalId} onCreateCategory={createCategory} onCreateGoal={createGoalRecord} onSave={saveAsset} onDelete={deleteAsset} onRetryOcr={retryOcr} onRetryEmbedding={retryEmbedding} />)}</div> : <div className="empty-state"><span>▧</span><h3>{selectedGoal ? `No screenshots linked to this ${selectedGoal.kind} yet` : query.trim() ? 'No close matches' : categoryFilter !== 'all' ? 'No screenshots match this category' : 'Your library is ready for its first idea'}</h3><p>{selectedGoal ? 'Add or edit screenshots to link them here.' : query.trim() ? 'No screenshot matched those words or was semantically close enough. Try a different phrase.' : categoryFilter !== 'all' ? 'Try another category or show all categories.' : 'Choose screenshots you want to keep. You can link them to a goal or project later.'}</p>{selectedGoal ? <button className="quiet-button" onClick={() => navigate('library')}>Show all screenshots</button> : query.trim() || categoryFilter !== 'all' ? <button className="quiet-button" onClick={() => { setQuery(''); setCategoryFilter('all'); setSortOrder('newest'); setPage(1) }}>Clear filters</button> : <button className="primary-button" onClick={startCapture}>＋ Add screenshots</button>}</div>}
+        {visibleAssets.length ? <div className="asset-grid">{visibleAssets.map(asset => <AssetCard key={asset.id} asset={asset} categories={categories} goals={goals} showMatchIndicator={Boolean(query.trim())} onOpenSource={openSource} onTopicAction={rateTopic} selectedGoalId={selectedGoalId} onCreateCategory={createCategory} onCreateGoal={createGoalRecord} onSave={saveAsset} onDelete={deleteAsset} onRetryOcr={retryOcr} onRetryEmbedding={retryEmbedding} onVisionChanged={() => setCategoryScan({})} />)}</div> : <div className="empty-state"><span>▧</span><h3>{selectedGoal ? `No screenshots linked to this ${selectedGoal.kind} yet` : query.trim() ? 'No close matches' : categoryFilter !== 'all' ? 'No screenshots match this category' : 'Your library is ready for its first idea'}</h3><p>{selectedGoal ? 'Add or edit screenshots to link them here.' : query.trim() ? 'No screenshot matched those words or was semantically close enough. Try a different phrase.' : categoryFilter !== 'all' ? 'Try another category or show all categories.' : 'Choose screenshots you want to keep. You can link them to a goal or project later.'}</p>{selectedGoal ? <button className="quiet-button" onClick={() => navigate('library')}>Show all screenshots</button> : query.trim() || categoryFilter !== 'all' ? <button className="quiet-button" onClick={() => { setQuery(''); setCategoryFilter('all'); setSortOrder('newest'); setPage(1) }}>Clear filters</button> : <button className="primary-button" onClick={startCapture}>＋ Add screenshots</button>}</div>}
         <div className="page-controls"><span>{librarySummary.total_count ? `Page ${page} of ${librarySummary.page_count} · ${librarySummary.total_count} results` : 'No results'}</span><div><button className="quiet-button" disabled={page <= 1} onClick={() => setPage(current => Math.max(1, current - 1))}>Previous</button><button className="quiet-button" disabled={page >= librarySummary.page_count} onClick={() => setPage(current => Math.min(librarySummary.page_count, current + 1))}>Next</button></div></div>
       </>}
 
@@ -775,7 +892,10 @@ export default function App() {
               onClick={() => navigate('library', null, message.search.query)}>
               {message.search.count === 1 ? 'View in My library' : `View all ${message.search.count} in My library`} →
             </button>}
-            {message.sources?.length > 0 && <div className="citation-list">{message.sources.map((source, i) => <ScreenshotCitation key={source.id} source={source} index={i} />)}</div>}</div></article>)}{busy && <div className="thinking">Searching your saved screenshots…</div>}</div><form className="chat-compose" onSubmit={ask}><input value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about your saved screenshots…" /><button disabled={busy || !question.trim()} aria-label="Send question">↗</button></form></div>
+            {message.sources?.length > 0 && <>
+              <UseIdea origin="answer" sources={message.sources} question={message.question} answer={message.text}>Use this answer</UseIdea>
+              <div className="citation-list">{message.sources.map((source, i) => <ScreenshotCitation key={source.id} source={source} index={i} />)}</div>
+            </>}</div></article>)}{busy && <div className="thinking">Searching your saved screenshots…</div>}</div><form className="chat-compose" onSubmit={ask}><input value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about your saved screenshots…" /><button disabled={busy || !question.trim()} aria-label="Send question">↗</button></form></div>
         </section>}
       {previewNode && <ScreenshotPreview id={previewNode.id} title={previewNode.title || previewNode.filename}
         caption={previewNode.filename} onClose={() => setPreviewId(null)} />}
@@ -791,5 +911,6 @@ export default function App() {
       <footer>{view !== 'evolution' && <button className="link-button story-link" onClick={() => navigate('evolution')}>Product evolution</button>}
         MindVault · A local learning prototype · AI suggestions are interpretations, not your beliefs</footer>
     </main>
-  </div>
+    </div>
+  </ActionProvider>
 }

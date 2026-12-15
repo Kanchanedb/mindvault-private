@@ -11,11 +11,22 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from psycopg.types.json import Jsonb
 
 from .activity import activity_summary, change_activity, log_feedback, record_open, update_briefing
+from .actions import router as action_router
 from .analytics import library_analytics
 from .ask import answer_from_library
 from .briefing import daily_briefing
+from . import category_discovery
+from .category_enrichment import draft_rules, examples_for
+from .category_management import (
+    CategoryAction, check_alias, manage, overview, refresh_renamed_profile, undo_merge, valid_name,
+)
+from .category_matching import (
+    PROTECTED, UNSORTED, auto_assign_new, category_report, profile_vector, record_choice,
+    refresh_missing_profiles, review_matches, undo_review,
+)
 from .auth import SESSION_COOKIE, SESSION_MAX_AGE, create_session, password_is_configured, valid_session, verify_owner_password
 from .config import ALLOWED_HOSTS, MAX_UPLOAD_BYTES, TRUSTED_ORIGINS, UPLOAD_DIR, WEB_DIST_DIR
 from .database import connect, initialize_database
@@ -25,13 +36,13 @@ from .topic_search import find_topic, recommendations_for_goal, screenshot_query
 from .topics import library_topics
 from .theme_answer import answer_library_themes
 from .theme_intent import is_library_theme_question
+from .vision import VisionUnavailable, read_visual_context, visual_vector
 from .services import (
     extract_text_with_status,
     hybrid_search,
     proactive_connection,
     save_embedding,
     sha256,
-    suggest_category,
 )
 
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
@@ -54,6 +65,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="MindVault API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+app.include_router(action_router)
 
 
 @app.middleware("http")
@@ -119,10 +131,32 @@ class UpdateScreenshot(BaseModel):
     goal_id: uuid.UUID | None = None
     category: str = Field(default="Unsorted", max_length=80)
     tags: list[str] = Field(default_factory=list, max_length=20)
+    find_categories: bool = False
+    original_category: str | None = None
 
 
 class CreateCategory(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=500)
+    keywords: list[str] = Field(default_factory=list, max_length=30)
+    auto_assign: bool | None = None
+    discovery_id: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
+
+
+class DiscoveryAction(BaseModel):
+    id: str = Field(pattern="^[a-f0-9]{64}$")
+    action: Literal["hide", "restore"]
+
+
+class CategoryMatch(BaseModel):
+    id: uuid.UUID
+    category: str
+    current: str
+
+
+class CategoryReview(BaseModel):
+    action: Literal["accept", "reject", "accept_strong"]
+    items: list[CategoryMatch] = Field(min_length=1, max_length=1000)
 
 
 class CreateGoal(BaseModel):
@@ -217,23 +251,150 @@ def product_evolution(download: bool = False):
 @app.get("/api/categories")
 def list_categories():
     with connect() as connection:
-        rows = connection.execute("SELECT name FROM categories ORDER BY lower(name), name").fetchall()
-    return {"items": [row["name"] for row in rows]}
+        rows = connection.execute("""
+            SELECT name, archived_at IS NOT NULL AS archived FROM categories
+            WHERE merged_into IS NULL ORDER BY lower(name), name
+        """).fetchall()
+    return {"items": [row["name"] for row in rows if not row["archived"]],
+            "archived": [row["name"] for row in rows if row["archived"]]}
+
+
+@app.get("/api/categories/manage")
+def category_overview():
+    with connect() as connection:
+        return overview(connection)
+
+
+@app.get("/api/categories/discovery")
+def discover_categories():
+    with connect() as connection:
+        return category_discovery.discover(connection)
+
+
+@app.put("/api/categories/discovery")
+def set_discovery_visibility(request: DiscoveryAction):
+    with connect() as connection:
+        category_discovery.change_visibility(connection, request.id, request.action == "restore")
+        return category_discovery.discover(connection)
+
+
+@app.post("/api/categories/discovery/names")
+def suggest_discovery_names():
+    with connect() as connection:
+        ideas = category_discovery.discover(connection)["items"]
+        profiles = connection.execute("SELECT name, aliases FROM categories").fetchall()
+    reserved = [label for p in profiles for label in [p["name"], *p["aliases"]]]
+    return {"names": category_discovery.suggest_names(ideas, reserved)}
+
+
+@app.post("/api/categories/suggest")
+def suggest_category_rules(request: CreateCategory):
+    name = valid_name(request.name)
+    with connect() as connection:
+        samples = examples_for(connection, name)
+    return draft_rules(request, samples)
+
+
+@app.post("/api/categories/{category_id}/manage")
+def change_category(category_id: uuid.UUID, change: CategoryAction):
+    with connect() as connection:
+        result = manage(connection, category_id, change)
+    if change.action == "rename":
+        with connect() as connection:
+            refresh_renamed_profile(connection, category_id, result["name"])
+    return result
+
+
+@app.post("/api/categories/merges/{merge_id}/undo")
+def undo_category_merge(merge_id: uuid.UUID):
+    with connect() as connection:
+        return undo_merge(connection, merge_id)
 
 
 @app.post("/api/categories")
 def create_category(request: CreateCategory):
-    name = request.name.strip()
-    if not name:
-        raise HTTPException(422, "Category name cannot be empty.")
+    return save_category(request, editing=False)
+
+
+@app.put("/api/categories")
+def edit_category(request: CreateCategory):
+    return save_category(request, editing=True)
+
+
+def save_category(request: CreateCategory, editing: bool):
+    name = valid_name(request.name)
+    description = request.description.strip()
+    words = list(dict.fromkeys(w.strip().casefold() for w in request.keywords if w.strip()))
+    if any(len(word) > 60 for word in words):
+        raise HTTPException(422, "Use up to 60 characters per keyword or phrase.")
     with connect() as connection:
+        connection.execute("SELECT pg_advisory_xact_lock(hashtext(lower(%s)))", (name,))
         existing = connection.execute(
-            "SELECT name FROM categories WHERE lower(name)=lower(%s) LIMIT 1", (name,)
+            """SELECT name, description, keywords, archived_at, auto_assign_since IS NOT NULL AS automatic
+               FROM categories WHERE lower(name)=lower(%s) LIMIT 1 FOR UPDATE""", (name,)
         ).fetchone()
+        if not existing:
+            check_alias(connection, name)
+        elif existing.get("archived_at"):
+            raise HTTPException(409, "This name is archived or merged. Check Manage categories.")
+        if editing and not existing:
+            raise HTTPException(404, "That category is no longer available.")
+        if request.discovery_id and (existing or editing):
+            raise HTTPException(409, "This category already exists. Choose a different name or refresh the ideas.")
         if existing:
-            return {"name": existing["name"], "created": False}
-        connection.execute("INSERT INTO categories (name) VALUES (%s)", (name,))
-    return {"name": name, "created": True}
+            name = existing["name"]
+            if "description" not in request.model_fields_set:
+                description = existing["description"]
+            if "keywords" not in request.model_fields_set:
+                words = existing["keywords"]
+        if editing or not existing:
+            automatic = request.auto_assign
+            if automatic is None:
+                automatic = existing["automatic"] if existing else True
+            unchanged = existing and (existing["description"], existing["keywords"]) == (description, words)
+            vector = None if unchanged else profile_vector(name, description, words)
+            if request.discovery_id:
+                members = category_discovery.verify_discovery(connection, request.discovery_id)
+            saved = connection.execute("""
+                INSERT INTO categories(name, description, keywords, profile_embedding, auto_assign_since)
+                VALUES (%s,%s,%s,%s,CASE WHEN %s THEN now() END)
+                ON CONFLICT(name) DO UPDATE SET description=EXCLUDED.description,
+                    keywords=EXCLUDED.keywords,
+                    profile_embedding=CASE WHEN %s THEN categories.profile_embedding ELSE EXCLUDED.profile_embedding END,
+                    auto_assign_since=CASE WHEN EXCLUDED.auto_assign_since IS NOT NULL
+                        THEN coalesce(categories.auto_assign_since, now()) END
+                RETURNING id
+            """, (name, description, words, vector, automatic, bool(unchanged)))
+            if request.discovery_id:
+                category_discovery.remember(connection, request.discovery_id, members, saved.fetchone()["id"])
+        return {"name": name, "created": not existing, "report": category_report(connection)}
+
+
+@app.get("/api/categories/matches")
+def get_category_matches():
+    with connect() as connection:
+        return category_report(connection)
+
+
+@app.post("/api/categories/reanalyze")
+def reanalyze_categories():
+    with connect() as connection:
+        refresh_missing_profiles(connection)
+        return category_report(connection)
+
+
+@app.post("/api/categories/review")
+def review_category_matches(request: CategoryReview):
+    with connect() as connection:
+        batch = review_matches(connection, request.items, request.action)
+        return {"batch_id": batch, "count": len(request.items), "report": category_report(connection)}
+
+
+@app.post("/api/categories/review/{batch_id}/undo")
+def undo_category_review(batch_id: uuid.UUID):
+    with connect() as connection:
+        count = undo_review(connection, batch_id)
+        return {"count": count, "report": category_report(connection)}
 
 
 @app.get("/api/goals")
@@ -469,19 +630,20 @@ def import_image(content: bytes, original_name: str, media_type: str, why_saved:
     path = UPLOAD_DIR / stored_name
     path.write_bytes(content)
     text, status = extract_text_with_status(path)
-    category = suggest_category(text)
     try:
         with connect() as connection:
             connection.execute("""
                 INSERT INTO screenshots
                     (id, original_name, stored_name, media_type, byte_size, sha256, extracted_text, text_status, category, why_saved, goal_id, review_status)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-            """, (asset_id, filename, stored_name, media_type, len(content), digest, text, status, category, why_saved.strip(), goal_id,
-                  "suggested" if category != "Unsorted" else "needs_review"))
+            """, (asset_id, filename, stored_name, media_type, len(content), digest, text, status, UNSORTED,
+                  why_saved.strip(), goal_id, "needs_review"))
     except Exception:
         path.unlink(missing_ok=True)
         raise
     save_embedding(str(asset_id), text, why_saved)
+    with connect() as connection:
+        category = auto_assign_new(connection, asset_id)
     return {"id": str(asset_id), "original_name": filename, "text_status": status, "category": category, "duplicate": False}
 
 
@@ -556,6 +718,57 @@ def delete_screenshot(asset_id: uuid.UUID):
     return {"ok": True}
 
 
+@app.get("/api/assets/{asset_id}/vision")
+def get_visual_context(asset_id: uuid.UUID):
+    with connect() as connection:
+        row = connection.execute("""
+            SELECT visual_context, visual_embedding IS NOT NULL AS indexed
+            FROM screenshots WHERE id=%s
+        """, (asset_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Screenshot not found.")
+    return row
+
+
+@app.post("/api/assets/{asset_id}/vision")
+def analyze_image(asset_id: uuid.UUID, on_upload: bool = False):
+    with connect() as connection:
+        row = connection.execute("""
+            SELECT stored_name, visual_context FROM screenshots WHERE id=%s
+        """, (asset_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Screenshot not found.")
+    # Finish inference before acquiring any database locks. A failure leaves
+    # the existing OCR, category and any earlier visual analysis intact.
+    try:
+        context = read_visual_context(row["stored_name"])
+        vector = visual_vector(context)
+    except VisionUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    with connect() as connection:
+        previous = Jsonb(row["visual_context"]) if row["visual_context"] is not None else None
+        saved = connection.execute("""
+            UPDATE screenshots SET visual_context=%s, visual_embedding=%s
+            WHERE id=%s AND visual_context IS NOT DISTINCT FROM %s::jsonb RETURNING id
+        """, (Jsonb(context), vector, asset_id, previous)).fetchone()
+        if not saved:
+            raise HTTPException(409, "This screenshot changed during analysis. Reopen it to check.")
+        if on_upload:
+            auto_assign_new(connection, asset_id)
+    return {"visual_context": context, "indexed": vector is not None}
+
+
+@app.delete("/api/assets/{asset_id}/vision")
+def remove_visual_context(asset_id: uuid.UUID):
+    with connect() as connection:
+        row = connection.execute("""
+            UPDATE screenshots SET visual_context=NULL, visual_embedding=NULL WHERE id=%s RETURNING id
+        """, (asset_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Screenshot not found.")
+    return {"visual_context": None, "indexed": False}
+
+
 @app.post("/api/assets/{asset_id}/ocr")
 def retry_ocr(asset_id: uuid.UUID):
     with connect() as connection:
@@ -568,16 +781,19 @@ def retry_ocr(asset_id: uuid.UUID):
     if not text:
         code = 503 if status == "OCR unavailable" else 504 if status == "OCR timed out" else 422
         raise HTTPException(code, f"{status}. Check the local OCR setup and try again.")
-    category = suggest_category(text)
     with connect() as connection:
-        connection.execute("""
+        updated = connection.execute("""
             UPDATE screenshots
-            SET extracted_text=%s, text_status=%s, category=%s,
-                review_status=CASE WHEN %s = 'Unsorted' THEN 'needs_review' ELSE 'suggested' END
-            WHERE id=%s
-        """, (text, status, category, category, asset_id))
-    save_embedding(str(asset_id), text, row["why_saved"])
-    return {"ok": True, "text_status": status}
+            SET extracted_text=%s, text_status=%s
+            WHERE id=%s AND btrim(extracted_text)=''
+            RETURNING why_saved
+        """, (text, status, asset_id)).fetchone()
+        if not updated:
+            raise HTTPException(409, "The screenshot changed during OCR. Refresh to see the latest version.")
+    save_embedding(str(asset_id), text, updated["why_saved"])
+    with connect() as connection:
+        category = auto_assign_new(connection, asset_id)
+    return {"ok": True, "text_status": status, "extracted_text": text, "category": category}
 
 
 @app.post("/api/assets/{asset_id}/embedding")
@@ -589,26 +805,50 @@ def retry_embedding(asset_id: uuid.UUID):
     if not row["extracted_text"].strip():
         raise HTTPException(422, "Correct or extract screenshot text before creating an embedding.")
     status = save_embedding(str(asset_id), row["extracted_text"], row["why_saved"])
+    if status == "ready":
+        with connect() as connection:
+            auto_assign_new(connection, asset_id)
     return {"ok": status == "ready", "embedding_status": status}
 
 
 @app.put("/api/assets/{asset_id}")
 def update_screenshot(asset_id: uuid.UUID, update: UpdateScreenshot):
     tags = [tag.strip()[:50] for tag in update.tags if tag.strip()][:20]
+    category = update.category.strip() or UNSORTED
     with connect() as connection:
-        row = connection.execute("""
+        previous = connection.execute("""
+            SELECT category, review_status FROM screenshots WHERE id=%s FOR UPDATE
+        """, (asset_id,)).fetchone()
+        if not previous:
+            raise HTTPException(404, "Screenshot not found.")
+        if update.original_category is not None and previous["category"] != update.original_category:
+            raise HTTPException(409, "Category changed on another device. Refresh before saving.")
+        if update.find_categories and (previous["review_status"] in PROTECTED or previous["category"] != category):
+            raise HTTPException(409, "Use Save & mark reviewed to change a chosen category.")
+        if not connection.execute("""
+            SELECT 1 FROM categories WHERE name=%s AND (archived_at IS NULL OR name=%s)
+        """, (category, previous["category"])).fetchone():
+            raise HTTPException(422, "Create that category before assigning it.")
+        if not update.find_categories:
+            old = previous["category"]
+            if old != UNSORTED and (old != category or previous["review_status"] == "suggested"):
+                record_choice(connection, asset_id, old, "accepted" if old == category else "rejected")
+            if category != UNSORTED and old != category:
+                # A manual assignment teaches through the confirmed screenshot
+                # itself. It should not manufacture an acceptance in analytics.
+                connection.execute("DELETE FROM category_feedback WHERE screenshot_id=%s AND category=%s",
+                                   (asset_id, category))
+        connection.execute("""
             UPDATE screenshots
             SET title=%s, extracted_text=%s,
                 text_status=CASE WHEN length(btrim(%s)) > 0 THEN 'Text extracted' ELSE 'No text detected' END,
-                category=%s, tags=%s, review_status='confirmed',
+                category=%s, tags=%s, review_status=%s,
                 why_saved=%s, goal_linked_at=CASE WHEN goal_id IS DISTINCT FROM %s::uuid THEN now() ELSE goal_linked_at END,
                 goal_id=%s
             WHERE id=%s
-            RETURNING id
-        """, (update.title.strip(), update.extracted_text, update.extracted_text, update.category.strip() or "Unsorted",
-              tags, update.why_saved.strip(), update.goal_id, update.goal_id, asset_id)).fetchone()
-    if not row:
-        raise HTTPException(404, "Screenshot not found.")
+        """, (update.title.strip(), update.extracted_text, update.extracted_text, category, tags,
+              previous["review_status"] if update.find_categories else "confirmed",
+              update.why_saved.strip(), update.goal_id, update.goal_id, asset_id))
     save_embedding(str(asset_id), update.extracted_text, update.why_saved)
     return {"ok": True}
 

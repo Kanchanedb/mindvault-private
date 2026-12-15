@@ -5,7 +5,7 @@ import re
 from collections import Counter, defaultdict
 
 from .database import connect
-from .recommendations import MIN_EXAMPLE_SIMILARITY, best_match, keywords, rank_suggestions, supporting_excerpt
+from .recommendations import MIN_EXAMPLE_SIMILARITY, attach_outcomes, best_match, keywords, rank_suggestions, supporting_excerpt
 from .services import MIN_CONNECTION_SIMILARITY, embed
 from .topics import build_topic_graph, library_similarities, words
 
@@ -263,6 +263,8 @@ def load_topic(goal):
             LEFT JOIN goal_recommendations r ON r.screenshot_id=s.id AND r.goal_id=%s
             ORDER BY r.updated_at DESC NULLS LAST, s.id
         """, (vector, goal["id"])).fetchall()
+        if goal["id"]:
+            attach_outcomes(connection, rows, goal["id"])
         pairs = library_similarities(connection, MIN_EXAMPLE_SIMILARITY)
         now = connection.execute("SELECT now() AS current_time").fetchone()["current_time"]
     edges = defaultdict(dict)
@@ -298,7 +300,7 @@ def recommendations_for_goal(goal):
 
 def topic_search(goal):
     rows, cards, _, _ = load_topic(goal)
-    internal = {"direct", "indexed", "representative", "rating", "snoozed_until", "applied_at", "open_count",
+    internal = {"direct", "indexed", "representative", "rating", "snoozed_until", "applied_at", "open_count", "outcome_signal",
                 "first_shown_at", "last_shown_at", "goal_linked_at"}
     by_id = {row["id"]: {k: v for k, v in row.items() if k not in internal} for row in rows}
     return [{**by_id[card["id"]], "topic_match": card} for card in cards]

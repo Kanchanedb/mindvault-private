@@ -117,6 +117,11 @@ class ActivityTests(unittest.TestCase):
 class PrivateRoutesTests(unittest.IsolatedAsyncioTestCase):
     async def test_access_requires_a_session(self):
         for method, path in (("GET", "analytics"), ("GET", "briefing"), ("PUT", "briefing/id"),
+                             ("GET", "product-evolution"), ("GET", "categories/manage"),
+                             ("GET", "categories/discovery"), ("PUT", "categories/discovery"),
+                             ("POST", "categories/discovery/names"),
+                             ("POST", "categories/suggest"), ("POST", "categories/id/manage"),
+                             ("POST", "categories/merges/id/undo"),
                              ("GET", "activity"), ("PUT", "activity"), ("POST", "assets/id/opened")):
             request = Request({"type": "http", "method": method, "path": "/api/" + path, "headers": []})
             downstream = AsyncMock()

@@ -1,16 +1,14 @@
 # How MindVault evolved
 
-**Last updated December 15, 2026.** “I know I saved that recipe. How long did it say to simmer the rice?”
+**Last updated December 15, 2026.** “How long did that recipe say to simmer the rice? And did it work last time?”
 
-![MindVault reads “Simmer for 15 min” from a screenshot, indexes its words and meaning, and connects the recipe to meal prep. Ask cites the original for the 15-minute answer. Confirming the Recipes label guides future matches.](product-evolution.png)
+![A saved recipe becomes searchable by words and meaning. The cook links it to meal prep, checks the cited 15-minute simmer time, confirms the category, tries the recipe and records that the rice came out fluffy.](product-evolution.png)
 
-*The rice recipe is fictional.* [Open the overview at full size](product-evolution.png) · [Get the seven-slide presentation](evolution/MindVault-evolution.pptx) · [See the capability map](mindvault-capabilities.png)
+*The rice recipe and its outcome are fictional.* [Open the overview at full size](product-evolution.png) · [Get the nine-slide presentation](evolution/MindVault-evolution.pptx) · [See the capability map](mindvault-capabilities.png)
 
-[1 · Capture](evolution/01-capture.png) → [2 · Index](evolution/02-index.png) → [3 · Connect](evolution/03-connect.png) → [4 · Ask](evolution/04-ask.png) → [5 · Learn](evolution/05-learn.png)
+[1 · Capture](evolution/01-capture.png) → [2 · Index](evolution/02-index.png) → [3 · Connect](evolution/03-connect.png) → [4 · Ask](evolution/04-ask.png) → [5 · Learn](evolution/05-learn.png) → [6 · Apply](evolution/06-apply.png) → [7 · Track](evolution/07-track.png)
 
-**Try it in your library.** Open **Product evolution** in the app footer. Choose a stage to see what changed. Under **Try it live**, use **Search** for a phrase you’ve saved or **Ask** a question about it. Open a result or cited source to check the original screenshot.
-
-Milestones 13–21 describe local development, including the category experiments in **Learn**. This GitHub version includes the illustrated guide, live library search and cited answers.
+**Try it in your library.** Open **Product evolution** in the app footer. Under **Try it live**, search for a phrase or ask a question. Check the original, then choose **Use this idea** on a search result or **Use this answer** on a cited reply. You can close the editor without saving. To try a real review, create an experiment with today’s date, return to **Home** and record the outcome. [Follow the steps](next/README.md#apply-and-track) or [see what we tested](#product-evaluation).
 
 ## Milestones
 
@@ -139,7 +137,7 @@ Milestones 13–21 describe local development, including the category experiment
 
 **Trade-off** A public weekly submission needs a deliberate privacy review. A local decision entry alone must never publish a post or change a finalized submission.
 
-**Evidence** The [portfolio guide](portfolio/README.md) explains the archive, draft ledger and later visibility experiments.
+**Evidence** The [Week 1 handout](portfolio/handouts/week-01/MindVault-Week-1.pdf) and [demo](portfolio/handouts/week-01/MindVault-Week-1-Demo.mp4) show the early topic map. Their counts describe that build. The [portfolio guide](portfolio/README.md) explains the separate publishing process.
 
 </details>
 
@@ -186,7 +184,7 @@ Milestones 13–21 describe local development, including the category experiment
 
 ### 13 · Make the original readable wherever it opens
 
-*Dec 15 · Capture · Local build*
+*Dec 15 · Capture · Implemented*
 
 **Trigger** Expanding a tall screenshot left its lower portion out of reach. That made a citation hard to verify.
 
@@ -194,7 +192,7 @@ Milestones 13–21 describe local development, including the category experiment
 
 **Trade-off** A fitted image is easier to inspect at a glance. The viewer also needs enough room to scroll through a full-size phone capture.
 
-**Evidence** The shared viewer and scroll layout were exercised in desktop and phone-width browser tests.
+**Evidence** The [shared viewer](next/web/src/App.jsx) and [scroll layout](next/web/src/styles.css) were exercised in desktop and phone-width browser tests.
 
 </details>
 
@@ -205,7 +203,7 @@ Milestones 13–21 describe local development, including the category experiment
 
 ### 14 · Let new categories look back through the library
 
-*Dec 15 · Organization · Local build*
+*Dec 15 · Organization · Implemented*
 
 **Trigger** A newly created category could miss everything saved before it existed. The earlier classifier relied on fixed OCR keyword rules.
 
@@ -213,11 +211,11 @@ Milestones 13–21 describe local development, including the category experiment
 
 **Trade-off** Existing files need approval before they move. A category decision protects the label without claiming that every word of OCR was reviewed.
 
-**Evidence** The matching engine and regression cases cover ambiguous candidates, dismissals and OCR retries.
+**Evidence** The [matching engine](next/api/app/category_matching.py) and [regression cases](next/api/tests/test_categories.py) cover ambiguous candidates, dismissals and OCR retries.
 
 ### 15 · Replace fixed operational rules with editable profiles
 
-*Dec 15 · Organization · Local build*
+*Dec 15 · Organization · Implemented*
 
 **Trigger** The first review queue treated automatic filing as opt-in for every category. The owner wanted newly created categories to work immediately.
 
@@ -225,11 +223,11 @@ Milestones 13–21 describe local development, including the category experiment
 
 **Trade-off** The best match still needs corroboration and separation from the runner-up. A provisional label cannot reinforce itself as a confirmed example.
 
-**Evidence** The local migration seeded category rules once. A restart test preserved edited rules and disabled switches.
+**Evidence** The [one-time migration](next/api/app/database.py) and [starter data](next/api/app/starter_categories.json) document the change. A restart test preserved edited rules and disabled switches.
 
 ### 16 · Add a visual signal alongside OCR
 
-*Dec 15 · Capture · Local pilot*
+*Dec 15 · Capture · Pilot*
 
 **Trigger** A TV title was clearly visible on a poster but missing from extracted text. A custom entertainment category had one confirmed example and three weak suggestions.
 
@@ -237,39 +235,39 @@ Milestones 13–21 describe local development, including the category experiment
 
 **Trade-off** Vision takes extra time and misread a stylized title on a collage. It is optional for each upload batch and removable in the editor.
 
-**Evidence** In a four-image pilot, the three pending matches went from Possible to Strong. Existing assignments stayed unchanged. This small development sample cannot establish accuracy across the library.
+**Evidence** In a four-image pilot, the three pending matches went from Possible to Strong. Existing assignments stayed unchanged. This small development sample cannot establish accuracy across the library. See [visual ranking rules](next/retrieval.md#what-local-vision-adds).
 
 ### 17 · Rename, merge and archive categories
 
-*Dec 15 · Organization · Local build*
+*Dec 15 · Organization · Implemented*
 
 **Trigger** Editable rules still left no central place to see counts, rename a category, consolidate overlap or stop using an old category.
 
-**Decision** Add Manage categories with stable IDs, filed and confirmed counts, pending matches and filing switches. Keep former names searchable. Preview a merge before moving screenshots and let the owner restore an archived category.
+**Decision** Add [Manage categories](next/README.md#manage-categories) with stable IDs, filed and confirmed counts, pending matches and filing switches. Keep former names searchable. Preview a merge before moving screenshots and let the owner restore an archived category.
 
 **Trade-off** The destination keeps its rules. Undo covers the latest merge while the affected records are unchanged. Deleting a screenshot clears that Undo. Archiving pauses assignments while keeping existing screenshots accessible.
 
-**Evidence** The management evaluation exercised collisions, conflicting decisions, a stale preview and Undo after a later edit. Desktop and phone-width browser runs covered the whole flow.
+**Evidence** The [management evaluation](next/api/eval/category_management.py) exercised collisions, conflicting decisions, a stale preview and Undo after a later edit. Desktop and phone-width browser runs covered the whole flow.
 
 ### 18 · Suggest AI-generated category keywords
 
-*Dec 15 · Organization · Local build*
+*Dec 15 · Organization · Implemented*
 
 **Trigger** Naming a category is easy. Writing a useful description and a list of synonyms for every topic adds work.
 
-**Decision** Let the local model draft a description and keywords from the category name, its rules and up to five confirmed examples. The owner can inspect the examples, select terms, edit the draft or skip it entirely.
+**Decision** Let the local model [draft a description and keywords](next/README.md#ai-generated-category-keywords) from the category name, its rules and up to five confirmed examples. The owner can inspect the examples, select terms, edit the draft or skip it entirely.
 
 **Trade-off** The model can recommend broad or irrelevant terms. Nothing is applied until the owner chooses and saves it. Manual editing remains available when Ollama is offline.
 
-**Evidence** The local drafting service generated suggestions for a new label and an existing category with two confirmed examples. Browser checks verified that drafts stayed unsaved until approval. Offline tests checked that fallback keywords occurred in at least two confirmed examples.
+**Evidence** The [local drafting service](next/api/app/category_enrichment.py) generated suggestions for a new label and an existing category with two confirmed examples. Browser checks verified that drafts stayed unsaved until approval. [Offline tests](next/api/tests/test_category_management.py) checked that fallback keywords occurred in at least two confirmed examples.
 
 ### 19 · Enable Auto-file across the personal library
 
-*Dec 15 · Organization · Local preference*
+*Dec 15 · Organization · Owner preference*
 
 **Trigger** Two custom categories already filed strong matches automatically. Four starter categories still required manual approval, even for clear matches.
 
-**Decision** Enable Auto-file for all six active categories in the owner’s library. Keep the switch independent for each category and preserve the existing defaults for fresh installations.
+**Decision** Enable [Auto-file](next/README.md#auto-file) for all six active categories in the owner’s library. Keep the switch independent for each category and preserve the existing defaults for fresh installations.
 
 **Trade-off** Clear matches require less manual filing, but a strong prediction can still be wrong. Automatic labels remain provisional. Close calls stay Unsorted, and the owner can review older screenshots separately.
 
@@ -277,27 +275,27 @@ Milestones 13–21 describe local development, including the category experiment
 
 ### 20 · Use adaptive confidence thresholds for category matches
 
-*Dec 15 · Organization · Local build*
+*Dec 15 · Organization · Implemented*
 
 **Trigger** The same confidence rules applied to a broad subject with many examples and a new one with very few. Enabling Auto-file everywhere increased the importance of avoiding mistaken assignments.
 
-**Decision** Replay confirmed and dismissed matches for each category. Remove each screenshot from its own examples. Adopt a stricter or more flexible rule only when enough comparisons support the change. Show the counts and rule in Matching confidence.
+**Decision** Replay confirmed and dismissed matches for each category. Remove each screenshot from its own examples. Adopt a stricter or more flexible rule only when enough comparisons support the change. Show the counts and rule in [Matching confidence](next/README.md#matching-confidence).
 
 **Trade-off** The replay favors review when an automatic label might be wrong. Sparse categories stay standard. Past choices are a limited guide to future accuracy.
 
-**Evidence** Two categories qualified for comparison and retained Standard. Four needed more examples. The replay reproduced 25 of 30 named choices as strong matches, missed five and made zero incorrect strong matches. In database checks, correcting a match tightened the rule and withdrawing the correction restored it.
+**Evidence** Two categories qualified for comparison and retained Standard. Four needed more examples. The replay reproduced 25 of 30 named choices as strong matches, missed five and made zero incorrect strong matches. In [database checks](next/api/eval/category_management.py), correcting a match tightened the rule and withdrawing the correction restored it.
 
 ### 21 · Add automatic discovery of new categories
 
-*Dec 15 · Discovery · Local build*
+*Dec 15 · Discovery · Implemented*
 
 **Trigger** Choosing names and entering rules still required the owner to notice a recurring subject first. A useful group could be spread over several labels or remain Unsorted.
 
-**Decision** Use related screenshots and repeated words to propose editable category ideas. Show the original screenshots and let the owner create, hide or restore a group. Review older screenshots separately before changing their labels.
+**Decision** Use related screenshots and repeated words to propose editable [category ideas](next/README.md#category-ideas). Show the original screenshots and let the owner create, hide or restore a group. Review older screenshots separately before changing their labels.
 
 **Trade-off** A group may reflect a shared author or repeated layout. Its suggested name can need editing. The minimum of three distinct screenshots favors recurring subjects over occasional interests.
 
-**Evidence** The discovery scan found five candidate groups in an 80-screenshot snapshot. A separate test library remembered hidden groups across restart. Browser checks covered inspecting originals, restoring an idea, renaming a draft and creating a category without moving existing screenshots.
+**Evidence** The [discovery scan](next/api/app/category_discovery.py) found five candidate groups in an 80-screenshot snapshot. A separate test library remembered hidden groups across restart. Browser checks covered inspecting originals, restoring an idea, renaming a draft and creating a category without moving existing screenshots.
 
 </details>
 
@@ -310,7 +308,7 @@ Milestones 13–21 describe local development, including the category experiment
 
 **Trigger** A long list of decisions made it hard to see how one screenshot became a source for an answer.
 
-**Decision** Illustrate five stages with a fictional recipe. Let the owner explore those changes, search the current library and ask a question with sources they can open.
+**Decision** Start with five illustrated chapters, from Capture through Learn. Let the owner follow a fictional recipe, then search the current library and ask a question with sources they can open. The next two milestones extend the guide through Apply and Track.
 
 **Trade-off** The example always has a clear answer. A live question can uncover a gap in the saved evidence.
 
@@ -318,35 +316,92 @@ Milestones 13–21 describe local development, including the category experiment
 
 </details>
 
+<details>
+<summary><strong>23 · Apply</strong> — Turn the cited cooking time into a Sunday experiment.</summary>
+
+![Use this answer keeps the source with an experiment called “Try the 15-minute simmer”. The cook sets a Sunday review and chooses Create action.](evolution/06-apply.png)
+
+### 23 · Turn a screenshot or cited answer into an action
+
+*Dec 15 · Apply · Implemented*
+
+**Trigger** An Applied mark recorded that someone used a screenshot. A second attempt, a decision based on several sources or a draft for later had no place to go.
+
+**Decision** Give Actions its own place in the Mac and phone navigation. Save each task, decision, draft or experiment with its sources, an optional goal and a review date the owner can clear. From Ask, keep the question, answer and original citation numbers. Let the owner write the plan or edit a local suggestion before saving.
+
+**Trade-off** Creating an action requires a title and a source. A quick Applied mark still works independently. Removing a cited screenshot clears the stored answer, while the owner’s plan and any result survive.
+
+**Evidence** In a temporary library, a local model suggested a basil-growing experiment from two screenshots. Browser checks covered editing and saving it. The [workflow evaluation](next/api/eval/action_workflow.py) checks all four action types, repeated use, citation order, duplicate submissions and source deletion.
+
+</details>
+
+<details>
+<summary><strong>24 · Track</strong> — Record how the rice turned out and decide whether the result should influence suggestions.</summary>
+
+![A due reminder opens a review. The cook chooses Worked, writes “The rice came out fluffy” and saves the outcome. Changing future suggestions is optional.](evolution/07-track.png)
+
+### 24 · Separate doing the work from knowing whether it helped
+
+*Dec 15 · Track · Implemented*
+
+**Trigger** Completing an experiment can take a day. Seeing the result can take a week. Counting opens or completed tasks alone leaves the outcome unknown.
+
+**Decision** Bring scheduled reviews back on Home even when the source has stopped appearing in recommendations. Let the owner mark an action done, then record Worked, Partially worked or Didn’t work with an optional note. Show reviewed actions and distinct sources in Analytics → Knowledge impact. Keep the effect on suggestions off until the owner opts in.
+
+**Trade-off** Outcomes reflect the owner’s experience. They cannot establish which screenshot caused a result. Only an opted-in positive or negative result can adjust ranking for its goal or, without a goal, future briefings. Editing or reopening an action can withdraw that signal.
+
+**Evidence** The [database evaluation](next/api/eval/action_workflow.py) checks scheduled reviews, corrections, conflicting edits and feedback scope. [Analytics](next/api/app/analytics.py) counts each reviewed action once even if it has several sources. [The product evaluation](#product-evaluation) separates these checks from questions about everyday usefulness.
+
+</details>
+
 ## Decisions still open
 
 <details>
-<summary>What happened when you tried the idea? Explore this and three other open questions.</summary>
+<summary>Do the follow-ups arrive at the right time? Explore this and three other open questions.</summary>
 
 - **Measure accuracy.** Compare historical results with corrections on new uploads and review the preference for avoiding wrong assignments.
 - **Improve discovery.** Check whether proposed groups match the owner’s interests and whether suggested names are clear enough to keep.
-- **Apply and track.** Explore decisions, drafts and experiments with outcome follow-up. Today’s Applied mark only records use.
+- **Follow-up quality.** Check how often review dates help, how many actions receive a result and whether optional learning improves recommendations.
 - **Expand access.** Evaluate native iPhone capture, secure backup and recovery, remote access and eventual public distribution separately.
 
 </details>
 
 ## Product evaluation
 
+**December 15, 2026.** The production web build and 181 API tests passed. Both database evaluations ran with temporary data. The [recommendation replay](next/api/eval/recommendation_quality.py) returned 17 relevant results across 18 available places before feedback and 18 after feedback. The six authored scenarios check expected behavior. The owner’s ratings and outcomes are the evidence for everyday usefulness.
+
+<details>
+<summary>December 15, 2026 · Apply and Track</summary>
+
+![The disposable test library had four reviewed actions, two distinct screenshots used and zero quick Applied marks. The examples cover a task, decision, draft and experiment.](product-evaluation-actions.png)
+
+| Check | Observed in a temporary library | Next check |
+|---|---|---|
+| Source traceability | A cited answer retained its original numbers. Deleting a source cleared the answer while preserving the owner’s result. | Check whether source links provide enough context after a week. |
+| Follow-up | The due experiment appeared on Home after a reload. Recording an outcome removed it. An older version could not overwrite a later change. | Try a real review on iPhone Safari and check the date after the Mac wakes. |
+| Measurement | Four actions using two screenshots counted as four uses and two distinct sources. An outcome affected only its selected scope when explicitly enabled. | Compare the relevance of suggestions before and after opting in. |
+
+**How to read the totals.** The [test library](next/api/eval/action_workflow.py) had one experiment with two sources. A task, a draft and a decision each reused one of them. The scripted results were one Worked and three Partially worked. The four reviews left the quick Applied count at zero. These figures demonstrate counting rules. They say nothing about the owner’s success rate.
+
+**Walkthrough check.** Browser checks covered all eight views, including the overview, at widths of 320, 390, 435, 886 and 1280 pixels. In a temporary library, the sample reply cited only source 2. The action kept that number and excluded the uncited source. After saving a result, Analytics showed the reviewed action. A separate check used local AI to draft an experiment. These browser checks leave physical iPhone Safari and daily usefulness open. [Repeat the database checks locally](next/README.md#tests-and-build).
+
+</details>
+
 <details>
 <summary>December 15, 2026 · Evidence and next checks for four category features</summary>
 
 ![MindVault category evaluation. The replay of 30 past category choices produced 25 strong matches, five misses and no incorrect strong matches. Accuracy on new uploads and testing on an iPhone remain open.](product-evaluation.png)
 
-| Feature | Evidence from the local build | What to evaluate next |
+| Feature | Evidence from this release | What to evaluate next |
 |---|---|---|
-| Rename, merge and archive · 17 | A test library retained assignments and feedback through a rename. A merge resolved conflicting feedback, Undo restored it, and the app blocked stale changes. Archive and restore preserved the filing preference. | Check the preview, confirmation and Undo controls on physical iPhone Safari. |
-| AI-generated keywords · 18 | Local drafts worked for a new category and for an existing category with confirmed examples. The owner could select individual terms or cancel without saving. Tests covered the offline fallback. | Compare the relevant and irrelevant matches produced by the original rules and the keywords the owner keeps. |
-| Adaptive confidence thresholds · 20 | Two of six active categories had enough examples to compare rules. Both retained Standard. The remaining four were gathering examples. In a separate test, correcting a match tightened a rule and withdrawing the correction restored it. | Compare incorrect assignments and missed matches on later uploads. Keep those results separate from the data used to choose a rule. |
-| Automatic category discovery · 21 | The scan proposed five groups across 80 screenshots. A test library retained a hidden group across a restart and allowed it to be restored. Creating a category left existing labels in place. | Review which ideas the owner creates, renames or hides. Check whether separate proposals cover the same subject. |
+| [Rename, merge and archive](next/README.md#rename-merge-and-archive-categories) · 17 | A test library retained assignments and feedback through a rename. A merge resolved conflicting feedback, Undo restored it, and the app blocked stale changes. Archive and restore preserved the filing preference. | Check the preview, confirmation and Undo controls on physical iPhone Safari. |
+| [AI-generated keywords](next/README.md#ai-generated-category-keywords) · 18 | Local drafts worked for a new category and for an existing category with confirmed examples. The owner could select individual terms or cancel without saving. Tests covered the offline fallback. | Compare the relevant and irrelevant matches produced by the original rules and the keywords the owner keeps. |
+| [Adaptive confidence thresholds](next/README.md#matching-confidence) · 20 | Two of six active categories had enough examples to compare rules. Both retained Standard. The remaining four were gathering examples. In a separate test, correcting a match tightened a rule and withdrawing the correction restored it. | Compare incorrect assignments and missed matches on later uploads. Keep those results separate from the data used to choose a rule. |
+| [Automatic category discovery](next/README.md#category-ideas) · 21 | The scan proposed five groups across 80 screenshots. A test library retained a hidden group across a restart and allowed it to be restored. Creating a category left existing labels in place. | Review which ideas the owner creates, renames or hides. Check whether separate proposals cover the same subject. |
 
 **How to read the replay.** Of 32 protected choices, 30 had a named category and two were explicitly Unsorted. MindVault reproduced 25 of the 30 named choices as strong matches and missed five. No incorrect strong matches appeared in the replay. Each screenshot was excluded from its own examples. The same choices informed rule selection, so future accuracy remains unmeasured. The two Unsorted choices counted only as comparisons.
 
-The local tests and database evaluation use controlled examples. Browser checks covered desktop and 390 px and 320 px widths. The earlier iPhone access check established connectivity. Verification of these four workflows on a physical iPhone remains open.
+The [automated tests and database evaluation](next/README.md#tests-and-build) use controlled examples. Browser checks covered desktop and 390 px and 320 px widths. The earlier iPhone access check established connectivity. Verification of these four workflows on a physical iPhone remains open.
 
 </details>
 
@@ -366,7 +421,9 @@ Milestones follow the order of the product decisions. The first Git snapshot alr
 
 Append a numbered entry under **Milestones** before the final closing `</details>`, or start a new group there. Update the group summary to match. Keep earlier decisions when a later one supersedes them. Cite a commit, test, observed result or owner report. Keep private originals, transcripts, addresses and credentials out of the record. Update the date and the [decision summary](decisions.md) when needed. The app reads this document when the timeline opens.
 
-For a new illustrated chapter, follow the same fictional recipe through one more user action. Use a 16∶9 white canvas with navy ink (`#172c4d`), cobalt arrows (`#3159c9`), pale blue fills (`#eaf0fa`) and orange highlights (`#ff883e`). Save the PNG under [evolution](evolution/), add it to the [deck](evolution/MindVault-evolution.pptx) and this record, then update the chapter list and decision range in [EvolutionStory.jsx](next/web/src/EvolutionStory.jsx).
+For a new illustrated chapter, follow the same fictional recipe through one more user action. See the [illustration prompts](evolution/illustration-prompts.md) for the visual references and exact wording. Save a 16∶9 PNG under [evolution](evolution/). Update the overview, this record and [chapter list](next/web/src/EvolutionStory.jsx) with the new decision range. Embed the same PNGs in the [deck](evolution/MindVault-evolution.pptx), with alt text and speaker notes. Keep evaluation figures in their own dated section.
+
+Run `.venv/bin/python -m unittest discover -s tests -p test_evolution.py` from `next/api` to check the milestone order, image links and embedded artwork. Rebuild from `next/web` with `npm run build` and check the chapter controls at desktop and phone widths.
 
 ```markdown
 ### NN · Short decision title

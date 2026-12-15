@@ -1,0 +1,51 @@
+{
+  "status": "draft",
+  "id": "week-01-mindvault",
+  "week": "2026-W50",
+  "title": "MindVault: finding the next useful screenshot",
+  "objectives": [
+    "Turn a library of saved screenshots into searchable evidence and show connections between the ideas in them.",
+    "Use Codex to build and evaluate a data application for a Mac and an iPhone on the same home Wi-Fi."
+  ],
+  "shipped": [
+    "Local screenshot and ZIP import, OCR, editable notes, and goal and project filters.",
+    "Combined text and semantic search, with cited Q&A that opens the saved original.",
+    "Up to five Home topics, repeat-capture grouping, and an interactive library map with an adjustable similarity cutoff."
+  ],
+  "documentation": [
+    {
+      "label": "Week 1 project documentation",
+      "url": "https://docs.google.com/document/d/1dakzI5kyjUOe9IbaKtnPFmOyGZ4H78H5tYdhKcaf1Sc/edit"
+    },
+    {
+      "label": "MindVault setup and usage",
+      "url": "https://github.com/Kanchanedb/mindvault/blob/main/next/README.md"
+    }
+  ],
+  "architecture": [
+    "React and Vite for the interface, FastAPI for the API, PostgreSQL for the library, Tesseract for OCR, and Ollama for local embeddings and chat."
+  ],
+  "decisions": [
+    {
+      "decision": "Group captures that agree in both meaning and wording before ranking topics.",
+      "tradeoff": "A topic can feature complementary screenshots, but OCR errors may affect grouping and labels."
+    }
+  ],
+  "demo": {
+    "label": "Watch the 58-second MindVault walkthrough",
+    "url": "https://drive.google.com/file/d/1dsi0vze377S_KRWiFgMRr6d8YsilThtI/view?usp=drivesdk"
+  },
+  "repository": {
+    "label": "MindVault on GitHub",
+    "url": "https://github.com/Kanchanedb/mindvault"
+  },
+  "release": null,
+  "outcomes": [
+    "At the Week 1 evaluation, 67 screenshots produced 193 pairs at or above 0.62 cosine similarity, 13 topics, and five Home suggestions.",
+    "All 32 API tests passed in the implementation check, including three topic regression tests."
+  ],
+  "lessons": [
+    "Semantic similarity alone can rank a repeated slide ahead of an example that extends the idea.",
+    "A filter needs to change the actual result rows and count. A changed badge alone is insufficient evidence."
+  ]
+}

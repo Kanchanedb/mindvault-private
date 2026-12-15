@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import './LibraryMap.css'
+import { UseIdea } from './Actions'
 
 const COLORS = ['#3159b4', '#287461', '#754895', '#97602e', '#366f91', '#975566']
 const UNGROUPED = 'map:ungrouped'
@@ -311,6 +312,7 @@ export default function LibraryMap({ data, initialTopicId, onOpenAsset }) {
           {selected.filename && selected.filename !== nameOf(selected) && <small>{selected.filename}</small>}
           {selected.excerpt && <p>{selected.excerpt}</p>}
           <button type="button" className="map-open" onClick={() => onOpenAsset(selected.id)}>Open original screenshot</button>
+          <UseIdea sources={[selected]} goalId={selected.goal_id} />
           <h4>Closest in your library</h4>
           {matches.length ? <ol className="map-matches">{matches.map(match => <li key={match.id}>
             <button type="button" onClick={() => selectAsset(match.id)}>

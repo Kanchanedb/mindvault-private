@@ -5,9 +5,53 @@ from datetime import datetime, timedelta, timezone
 from .database import connect
 
 
+def action_impact(db, day):
+    """Keep free text out of analytics. Count an action once per breakdown."""
+    measures = """
+        count(*) AS created,
+        count(*) FILTER (WHERE a.status='open') AS in_progress,
+        count(*) FILTER (WHERE a.status='pending_review') AS pending_review,
+        count(*) FILTER (WHERE a.status IN ('pending_review','completed')) AS done,
+        count(*) FILTER (WHERE a.status='cancelled') AS cancelled,
+        count(a.outcome) AS reviewed,
+        count(*) FILTER (WHERE a.outcome='worked') AS worked,
+        count(*) FILTER (WHERE a.outcome='partial') AS partial,
+        count(*) FILTER (WHERE a.outcome='didnt_work') AS didnt_work
+    """
+    totals = db.execute(f"""
+        SELECT {measures},
+            count(*) FILTER (WHERE a.status IN ('open','pending_review') AND a.review_on <= %s) AS due,
+            (SELECT count(DISTINCT src.screenshot_id) FROM action_sources src
+             JOIN knowledge_actions used ON used.id=src.action_id
+             WHERE used.status IN ('pending_review','completed')) AS sources_used
+        FROM knowledge_actions a
+    """, (day.isoformat(),)).fetchone()
+    goals = db.execute(f"""
+        SELECT g.name, g.kind, {measures} FROM knowledge_actions a LEFT JOIN goals g ON g.id=a.goal_id
+        GROUP BY g.id, g.name, g.kind ORDER BY count(*) DESC, g.name, g.kind
+    """).fetchall()
+    categories = db.execute(f"""
+        SELECT c.category AS name, {measures} FROM knowledge_actions a JOIN (
+            SELECT DISTINCT src.action_id, s.category FROM action_sources src
+            JOIN screenshots s ON s.id=src.screenshot_id
+        ) c ON c.action_id=a.id GROUP BY c.category ORDER BY count(*) DESC, c.category
+    """).fetchall()
+    origins = db.execute(f"""
+        SELECT a.origin AS name, {measures} FROM knowledge_actions a
+        GROUP BY a.origin ORDER BY count(*) DESC, a.origin
+    """).fetchall()
+    months = db.execute(f"""
+        SELECT substring(CAST(a.reviewed_at AS text), 1, 7) AS name, {measures}
+        FROM knowledge_actions a WHERE a.reviewed_at IS NOT NULL
+        GROUP BY 1 ORDER BY 1 DESC LIMIT 6
+    """).fetchall()
+    return {"totals": totals, "goals": goals, "categories": categories, "origins": origins, "months": months}
+
+
 def library_analytics():
     now = datetime.now(timezone.utc)
     with connect() as db:
+        impact = action_impact(db, now.astimezone().date())
         # A screenshot can be applied to several goals and the briefing. Count
         # it only once, without multiplying the other totals by its goal count.
         summary = db.execute("""
@@ -30,6 +74,14 @@ def library_analytics():
             FROM screenshots
             GROUP BY category ORDER BY count(*) DESC, lower(category), category
         """).fetchall()
+
+        categorization = db.execute("""
+            SELECT count(*) FILTER (WHERE category <> 'Unsorted') AS assigned,
+                   count(*) FILTER (WHERE review_status IN ('confirmed','category_confirmed')) AS protected,
+                   (SELECT count(*) FROM category_feedback WHERE decision='accepted') AS accepted,
+                   (SELECT count(*) FROM category_feedback WHERE decision='rejected') AS rejected
+            FROM screenshots
+        """).fetchone()
 
         goals = db.execute("""
             SELECT CAST(g.id AS text) AS id, g.name, g.kind, trim(g.intent) <> '' AS has_focus,
@@ -62,8 +114,10 @@ def library_analytics():
         """, (now,)).fetchall()
 
     return {
+        "impact": impact,
         "summary": summary,
         "categories": categories,
+        "categorization": categorization,
         "goals": goals,
         "feedback": {row["scope"]: {k: v for k, v in row.items() if k != "scope"} for row in feedback},
     }

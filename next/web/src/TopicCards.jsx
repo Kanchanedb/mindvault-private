@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import './TopicCards.css'
+import { UseIdea } from './Actions'
 
 const collapsedPreference = 'mindvault.home.topicsCollapsed'
 
@@ -80,6 +81,7 @@ function TopicCard({ topic, nodesById, expanded, onToggle, onExploreTopic, onOpe
               ))}
             </ul>
             <div className="topic-card-actions">
+              {originals.length > 0 && <UseIdea sources={originals.slice(0, 5)} origin="topic">Use this topic</UseIdea>}
               <button className="quiet-button topic-map-link" type="button" onClick={() => onExploreTopic(topic.id)}>
                 Explore on map <span aria-hidden="true">→</span>
               </button>

@@ -81,9 +81,68 @@ With a query, a screenshot outside the selected category can help identify a rel
 - The goal menu count covers all links to that goal. The library total covers all saved items. The filtered count covers matches across pages. In the API these last two values are `library_total_count` and `total_count`.
 - List filters stay in List. Home, Map and Ask use their own scope. Review status never excludes a screenshot from List search.
 
+## How category matching works
+
+**Category** in the library filters by the screenshot’s stored label. **Category suggestions** has a separate whole-library scan. Changing a search query, goal filter or page never narrows that scan. A proposed assignment affects the filter only after it is saved. Each screenshot has one category and can independently have a goal or project.
+
+1. **Eligibility.** Count every screenshot. Skip reviewed items and confirmed categories, including an explicit choice of Unsorted. Skip screenshots filed under archived categories. Check the remaining screenshots against active starter, custom and imported categories. A dismissal excludes the exact screenshot and category pair.
+2. **Text evidence.** Match whole words from the category name and description and optional keyword phrases against the saved title, extracted text, personal note and tags. A phrase must occur within one field. Repeating a word adds no weight. Notes, tags and goal links are optional.
+3. **Semantic evidence.** Compare the screenshot embedding with the category description, name and keywords embedded together, and separately with confirmed screenshots and dismissed examples. Cosine similarity of at least 0.55 to the category or 0.62 to a confirmed example can surface a match by itself. Text matching still works when vectors are missing. Similarity values are ranking signals, never probabilities.
+4. **Strong or possible.** Only the top category can be strong. It needs corroborating evidence, such as multiple matching category words, a keyword plus a close confirmed example, or a very close example and a similar category profile. A single keyword repeated in the profile cannot corroborate itself. A score gap below 0.10 between the top two categories or a dismissed example at 0.62 or above prevents automatic filing. A very close negative example can suppress a weak match.
+5. **Learning.** Confirmed assignments supply positive examples. Dismissals and corrections supply negative examples. Predictions cannot teach themselves. These choices are separate from goal ratings, daily briefing feedback and map grouping. The next scan uses the latest decisions without retraining a model.
+
+The scan runs on category creation and edits, when opening the list and when suggestions are refreshed after a change. **Reanalyze library** retries missing category vectors before scanning. No periodic background job rewrites labels. See [how to review matches](README.md#category-suggestions).
+
+**When Auto-file runs.** [The assignment check](api/app/category_matching.py) runs after import, successful OCR or embedding retries and optional upload-time vision analysis. MindVault ranks active categories before checking the [Auto-file switch](README.md#auto-file). Only the top match can win. If its switch is off, the runner-up cannot take its place. A strong winner still requires an **Unsorted** screenshot with status `needs_review` and an import time on or after the category’s latest enable time. A successful assignment sets `suggested` (**Check category**). A confirmed **Unsorted** choice stays protected.
+
+**What a category change affects.** [Manage categories](README.md#manage-categories) can draft a description and keywords from the label and confirmed examples. Drafts have no effect on ranking until saved. The same matcher runs for user-written and approved model-generated rules. Archiving keeps a label available for exact browsing while removing it from new suggestions. Restoring restarts automatic filing from that moment if previously enabled. A merge moves assignments and resolved feedback to the destination. Its profile supplies the matching rules.
+
+### Adaptive confidence thresholds
+
+The [confidence calculation](api/app/category_confidence.py) changes what qualifies as a **strong** category match. It leaves the order of candidates, search, Ask and topic recommendations unchanged. Every scan and new upload uses the same calculation.
+
+1. Replay the [category matcher](api/app/category_matching.py) against confirmed choices and explicit rejections. A screenshot never supplies its own positive or negative vector. During replay it can compete even for a rejected category so a likely mistake remains measurable.
+2. For a given category, a confirmation is one positive example. A confirmed choice elsewhere, including an explicit **Unsorted**, or a dismissal for that category is one comparison. Count each screenshot at most once per category. Automatic predictions and unrated suggestions cannot reinforce themselves. Archived items stay outside the check.
+3. Start with the standard rule. At five examples of each kind, compare the stricter rules using the cost of one missed match plus three times the number of incorrect assignments. A tie keeps the earlier rule. The factor of three is a product preference for review over a wrong automatic label.
+4. A more flexible rule needs at least eight examples of each kind, at least two additional correct matches and zero incorrect matches under both the standard and flexible rules. It lowers only the threshold for a label or keyword hit backed by a confirmed example. Negative evidence and close competitions still block promotion.
+
+| Rule | Minimum score | Minimum lead | Text similarity for the word plus example route |
+|---|---:|---:|---:|
+| Standard | No extra floor | 0.10 | 0.74 |
+| Careful | 0.65 | 0.16 | 0.74 |
+| Strict | 0.85 | 0.20 | 0.74 |
+| More flexible | No extra floor | 0.10 | 0.70 |
+
+Scores combine several signals and can exceed one. The lead is the difference between the first two scores. With one candidate there is no competitor to clear. A high score alone never replaces the evidence requirements above. These checks replay existing data and use the same decisions to select the rule. They cannot predict future accuracy independently. The UI reports counts and thresholds for each category.
+
+### How category ideas are discovered
+
+The [discovery scan](api/app/category_discovery.py) runs on the Mac across the library. It ignores current list filters. Confirmed **Unsorted** items and screenshots filed under archived labels are excluded. It uses the Map’s 0.62 similarity cutoff and grouping rules. If either screenshot lacks an embedding, three shared distinctive words can supply a link. Very common words are excluded from that fallback. The scan collapses identical OCR and the Map’s near-duplicates before counting support.
+
+- Require three distinct captures and at least two open to review. Skip a group when one existing category already covers at least 75% of it.
+- Rank shared words and phrases from titles, OCR, tags and saved visual topics. Each must appear in at least two examples and at least 28% of the group. Avoid known labels, former names and previously accepted groups. Proposals can still overlap in meaning with existing categories.
+- Opening **Ideas** optionally asks local chat for more readable names using only repeated terms from up to 12 visible groups. A proposed name needs at least two meaningful terms, all drawn from that group, and must avoid reserved or existing labels. The local term-based draft works without chat.
+- Match past decisions by screenshot IDs. A group counts as the same when at least two screenshots overlap and the overlap covers at least 60% of the smaller group. Hidden groups can be restored. Saving an idea under an edited name also records the group. Existing assignments stay intact.
+
+See [Category ideas](README.md#category-ideas) for the owner workflow. Discovery identifies groups. Once a category is created, matching uses that category’s saved rules and the complete library.
+
+### What local vision adds
+
+On selected images, [local vision](api/app/vision.py) generates a description, topical keywords and possible titles. The default local embedding model encodes the description and topics together. The matcher compares that vector with category profiles and other **visual descriptions**, independent of comparisons between OCR vectors. It checks words in the description and topics against category names and keywords. The list of possible titles is for display only. Names may still occur in the generated description.
+
+Visual evidence adds at most 0.38 to the ranking score. An image-only suggestion stays possible. A text match can become strong when any of the following holds.
+
+- Text similarity to a confirmed example is at least 0.62 and visual similarity to a confirmed example for the same category is at least 0.75.
+- The description or topics match a category word or keyword, visual similarity reaches 0.62 to a confirmed example and 0.55 to the category, and the text reaches either of its semantic thresholds.
+- The screenshot already qualifies on text, visual similarity to the category is at least 0.55, and the visual description adds at least two distinct category or keyword terms.
+
+The close-call and rejection safeguards still apply. A rejected example can block automatic filing through either kind of similarity. Vision never confirms its own predictions. A manual analysis refreshes suggestions without applying them. During an opted-in upload, vision gets a second opportunity to file an eligible screenshot that OCR left Unsorted.
+
 ## How hybrid search ranks results
 
 Ordinary List queries such as `moringa dal` and factual Ask requests use **hybrid search**. Both keyword and semantic retrieval run for the same subject. A keyword hit can also benefit from a semantic match.
+
+After a rename or merge, [keyword search](api/app/services.py) includes former category names alongside the current label. For example, renaming *Orchard* to *Fruit trees* preserves *orchard* in the keyword index built for the query. The exact Category filter uses *Fruit trees*. The former name does not become a topic alias, a rule keyword or part of the screenshot embedding.
 
 ```text
 “What recipes did I save?” → “recipes”
@@ -189,13 +248,17 @@ A suggestion counts as shown when at least 40% of its card is visible for 700 mi
 Feedback and timers are stored per screenshot and goal on the Mac. Both tabs accept feedback. My library also shows feedback controls when a topic search identifies one goal. The owner can rate a screenshot filed elsewhere. Only explicit link actions or editing the screenshot change where it is filed. Browsing **All related** starts no reminder timer. Open **Your feedback and snoozes** to undo a choice.
 
 1. Check relevance, eligibility and duplicate rules first. A rating cannot admit an unrelated result. Only neighbors with similarity **above 0.62** can influence the order.
-2. Find the closest positive example (**Useful** or **Applied**) and the closest negative example (**Off topic**) for the goal. A rating takes precedence over Applied on the same item. Use 0.62 for a missing side. Multiply the positive minus negative similarity by 0.3, then limit the adjustment to **−0.06 through +0.06**. Equal strengths cancel.
-3. If neither side has an explicit example, a screenshot opened at least twice in this goal can help. Use 0.05 times its closest similarity above 0.62, capped at **+0.01**. A single open carries no ranking bonus. A thumbnail or a scroll never creates a rating.
-4. When a preference changes a suggestion’s score, the card explains the direction and links to the example. The model weights stay unchanged.
+2. Choose one signal per source in the current scope. Use its direct rating first, then the latest outcome explicitly shared for ranking, then its quick Applied mark, then repeated opens. A reviewed action contributes only when the owner checks the priority option. Worked and Didn’t work can contribute. Partial results stay neutral. Withdrawing an outcome can reveal an earlier shared result for the same source.
+3. Find the closest positive example (**Useful** or **Applied**) and the closest negative example (**Off topic**) for the goal. Use 0.62 for a missing side. Multiply the positive minus negative similarity by 0.3, then limit the adjustment to **−0.06 through +0.06**. Equal strengths cancel.
+4. If neither side has such a neighbor, compare the nearest **Worked** and **Didn’t work** examples in the same way, with a multiplier of 0.15 and a cap of **±0.03**. For example, a 0.76 match to a Worked source alone adds 0.021. Repeated uses never stack. An action linked to a goal or project affects only its suggestions. An unlinked action can inform future briefing picks. These adjustments leave All related, search and Ask unchanged.
+5. With neither of those signals nearby, a screenshot opened at least twice in this goal can help. Use 0.05 times its closest similarity above 0.62, capped at **+0.01**. A single open carries no ranking bonus. A thumbnail or a scroll never creates a rating.
+6. When a preference changes a suggestion’s score, the card explains the direction and links to the example. The model weights stay unchanged.
 
 For example, a candidate near a Useful example at 0.82 and an Off topic example at 0.72 gains `0.3 × (0.82 − 0.72) = 0.03`. If the only evidence were a repeatedly opened neighbor at 0.82, it would gain 0.01. These are ranking adjustments. Neither is a confidence percentage.
 
 ## How the daily briefing works
+
+**Due for review** uses the [action schedule](README.md#apply-and-track). Each Home refresh checks for open or awaiting-review actions dated today or earlier. The oldest three appear first. These reminders have their own space above the screenshot picks. OCR, similarity, prior opens, Applied marks and screenshot snoozes have no effect on a scheduled review. The **Due** filter in Actions shows the full list.
 
 Home uses saved text and vectors, with no new model request. The Mac’s calendar sets the day. On the first visit with eligible items, the API records up to one pick of each kind in order. At least four OCR words and two useful terms are required. Notes, reviews and goal links are optional.
 
@@ -262,6 +325,10 @@ If no statement supports the answer, Ask can decline to answer even when search 
 |---|---|
 | Request routing and filter order | [FastAPI routes](api/app/main.py) — `list_asset_page` and `ask_mindvault`. The UI sends `sort_by=relevance` when searching. The raw `/api/assets` default is newest and `/api/search` defaults to relevance. |
 | Indexes and hybrid ranking | [Database initialization](api/app/database.py), [retrieval services](api/app/services.py) and [query and passage handling](api/app/passages.py) |
+| Rename, merge, archive and Undo | [Management service](api/app/category_management.py), [Manage categories](web/src/ManageCategories.jsx) and [database evaluation](api/eval/category_management.py) |
+| AI-generated keywords | [Local drafting and offline fallback](api/app/category_enrichment.py), [editable drafts](web/src/CategoryReview.jsx) and [draft tests](api/tests/test_category_management.py) |
+| Category suggestions and adaptive thresholds | [Matching and feedback](api/app/category_matching.py), [confidence selection](api/app/category_confidence.py), [matching tests](api/tests/test_categories.py) and [threshold tests](api/tests/test_category_intelligence.py) |
+| New category ideas | [Grouping and naming](api/app/category_discovery.py), [Ideas view](web/src/CategoryIdeas.jsx) and [discovery tests](api/tests/test_category_intelligence.py) |
 | Topic rules and timed recommendations | [Topic search](api/app/topic_search.py), [suggestions](api/app/recommendations.py) and [map construction](api/app/topics.py) |
 | Daily selection, learning and counts | [Briefing](api/app/briefing.py), [local activity](api/app/activity.py), [analytics](api/app/analytics.py) and [visibility timer](web/src/useCardVisibility.js) |
 | Answers and citations | [Ask](api/app/ask.py), [quotations](api/app/grounding.py), [fact checks](api/app/fact_verifier.py), [theme detection](api/app/theme_intent.py) and [theme answers](api/app/theme_answer.py) |

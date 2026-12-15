@@ -14,13 +14,6 @@ from .config import (
 from .database import connect
 from .passages import normalize_search_query
 
-CATEGORY_RULES = {
-    "AI & Technology": ("ai", "agent", "model", "software", "database", "code", "technology", "robot"),
-    "Food & Recipes": ("recipe", "ingredient", "cook", "oven", "dinner", "food", "gram", "cup"),
-    "Business & Work": ("business", "customer", "strategy", "leadership", "team", "market", "product"),
-    "Learning & Ideas": ("learn", "idea", "framework", "research", "book", "study", "concept"),
-}
-
 # Similarity values are cosine similarities from the configured local embedding model.
 # Keep the cutoff conservative when keyword search already found exact text matches.
 MIN_SEMANTIC_SCORE = 0.50
@@ -29,13 +22,6 @@ MIN_CONNECTION_SIMILARITY = 0.62
 RRF_RANK_CONSTANT = 60
 KEYWORD_RANK_WEIGHT = 0.4
 SEMANTIC_RANK_WEIGHT = 0.6
-
-def suggest_category(text: str) -> str:
-    lowered = text.casefold()
-    scores = {name: sum(1 for word in words if re.search(rf"\b{re.escape(word)}\b", lowered)) for name, words in CATEGORY_RULES.items()}
-    best = max(scores, key=scores.get) if scores else "Unsorted"
-    return best if scores.get(best, 0) else "Unsorted"
-
 
 def extract_text(path: Path) -> str:
     return extract_text_with_status(path)[0]
@@ -102,10 +88,11 @@ def keyword_search(query: str, limit: int = 8) -> list[dict]:
                    to_tsvector('english', coalesce(s.extracted_text, '') || ' ' ||
                        coalesce(s.why_saved, '') || ' ' || coalesce(s.original_name, '') || ' ' ||
                        coalesce(s.title, '') || ' ' || coalesce(s.category, '') || ' ' ||
-                       coalesce(s.tags_text, '')) AS search_vector,
+                       coalesce(s.tags_text, '') || ' ' || coalesce(array_to_string(c.aliases, ' '), '')) AS search_vector,
                        parsed.exact_query,
                        parsed.broad_query
-                FROM screenshots s LEFT JOIN goals g ON g.id=s.goal_id CROSS JOIN parsed
+                FROM screenshots s LEFT JOIN goals g ON g.id=s.goal_id
+                LEFT JOIN categories c ON c.name=s.category CROSS JOIN parsed
             )
             SELECT id, title, original_name, extracted_text, why_saved, goal_id, goal_name, goal_kind, text_status, category, tags, imported_at, review_status, embedding_status,
                    (search_vector @@ exact_query) AS exact_match,

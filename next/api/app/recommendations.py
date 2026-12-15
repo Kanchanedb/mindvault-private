@@ -80,6 +80,25 @@ def match_evidence(row, terms, similarity, frequency, example=None, strong_match
     }
 
 
+def attach_outcomes(db, rows, goal_id=None):
+    """Only an owner's opt-in for this scope can affect future ranking."""
+    results = db.execute("""
+        SELECT DISTINCT ON (s.screenshot_id) s.screenshot_id::text AS id, a.outcome
+        FROM action_sources s JOIN knowledge_actions a ON a.id=s.action_id
+        WHERE a.goal_id IS NOT DISTINCT FROM %s::uuid AND a.status='completed' AND a.learn
+        ORDER BY s.screenshot_id, a.reviewed_at DESC, a.id
+    """, (goal_id,)).fetchall()
+    signals = {row["id"]: row["outcome"] for row in results}
+    for row in rows:
+        row["outcome_signal"] = signals.get(row["id"])
+
+
+def feedback_signal(row):
+    return (row["rating"] or row.get("outcome_signal")
+            or ("applied" if row.get("applied_at") else None)
+            or ("opened" if (row.get("open_count") or 0) >= 2 else None))
+
+
 def preference_effect(neighbors, signals):
     """Use one close example per side, prioritizing explicit feedback over opens."""
     strongest = {}
@@ -94,6 +113,11 @@ def preference_effect(neighbors, signals):
         positive, positive_id = strongest.get("useful", (MIN_CONNECTION_SIMILARITY, None))
         negative, negative_id = strongest.get("off_topic", (MIN_CONNECTION_SIMILARITY, None))
         adjustment = max(-.06, min(.06, .3 * (positive - negative)))
+        return adjustment, positive_id if adjustment > 0 else negative_id
+    if "worked" in strongest or "didnt_work" in strongest:
+        positive, positive_id = strongest.get("worked", (MIN_CONNECTION_SIMILARITY, None))
+        negative, negative_id = strongest.get("didnt_work", (MIN_CONNECTION_SIMILARITY, None))
+        adjustment = max(-.03, min(.03, .15 * (positive - negative)))
         return adjustment, positive_id if adjustment > 0 else negative_id
     if "opened" in strongest:
         similarity, key = strongest["opened"]
@@ -159,8 +183,8 @@ def rank_suggestions(goal, rows, similarities, now):
             })
         # The join in load_topic scopes all interactions to this goal, including
         # responses on a related screenshot that happens to be filed elsewhere.
-        if row["rating"] or applied or opens >= 2:
-            signals[key] = row["rating"] or ("applied" if applied else "opened")
+        if signal := feedback_signal(row):
+            signals[key] = signal
             sources[key] = source
         if row["goal_id"] and not linked:
             continue

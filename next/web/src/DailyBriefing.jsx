@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCardVisibility } from './useCardVisibility'
+import { DueActions, UseIdea } from './Actions'
 import './DailyBriefing.css'
 
 const labels = { revisit: 'Worth revisiting', goal: 'For a goal', connection: 'Possible connection' }
@@ -35,6 +36,7 @@ function Pick({ item, onOpen, onShown, onAction, busy }) {
       <button type="button" disabled={busy} onClick={() => onAction(item, 'off_topic')}>Off topic</button>
       <button type="button" disabled={busy} onClick={() => onAction(item, 'snooze')}>Snooze 7 days</button>
       <button type="button" disabled={busy} onClick={() => onAction(item, 'applied')}>Applied</button>
+      <UseIdea sources={item.related ? [item, item.related] : [item]} origin="briefing" goalId={item.goal_id} />
     </div>
   </li>
 }
@@ -155,10 +157,11 @@ export default function DailyBriefing({ api, onOpen, onActivity, refreshToken })
     </div>}
     {!data && !error && <p role="status">Looking through your saved screenshots…</p>}
     {data && <>
+      <DueActions items={data.reviews} />
       {data.items.length ? <ul className="briefing-picks" aria-busy={busy}>
         {data.items.map(item => <Pick key={item.id} item={item} onOpen={onOpen}
           onShown={shown} onAction={act} busy={busy} />)}
-      </ul> : <p className="briefing-empty">{data.library_count
+      </ul> : !data.reviews?.length && <p className="briefing-empty">{data.library_count
         ? 'Nothing to revisit today. MindVault checks for related screenshots and brings back older material after a week.'
         : 'Save screenshots to see connections and reminders here. Notes and goals are optional.'}</p>}
       {data.history.length > 0 && <FeedbackHistory items={data.history} onOpen={onOpen} onAction={act} busy={busy} />}

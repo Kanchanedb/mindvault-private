@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import psycopg
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
@@ -9,6 +12,150 @@ def connect():
     connection = psycopg.connect(DATABASE_URL, row_factory=dict_row)
     register_vector(connection)
     return connection
+
+
+def initialize_category_profiles(connection):
+    """Seed once. Later restarts must preserve saved rules and opt-outs."""
+    if connection.execute("SELECT 1 FROM schema_migrations WHERE version = 3").fetchone():
+        return
+    connection.execute("""
+        ALTER TABLE categories ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'custom'
+            CHECK (origin IN ('custom', 'starter', 'system', 'imported'))
+    """)
+    connection.execute("""
+        INSERT INTO categories (name, origin) VALUES ('Unsorted', 'system')
+        ON CONFLICT (name) DO UPDATE SET origin='system', auto_assign_since=NULL
+    """)
+    starters = json.loads(Path(__file__).with_name("starter_categories.json").read_text(encoding="utf-8"))
+    for name, keywords in starters.items():
+        connection.execute("""
+            INSERT INTO categories (name, origin, keywords) VALUES (%s, 'starter', %s)
+            ON CONFLICT (name) DO UPDATE SET origin='starter',
+                keywords=coalesce(categories.keywords, EXCLUDED.keywords)
+        """, (name, keywords))
+    # Untouched categories from before the rules editor had null keywords.
+    # A saved rule (including an empty keyword list) keeps its explicit setting.
+    connection.execute("""
+        UPDATE categories SET auto_assign_since=now()
+        WHERE origin='custom' AND keywords IS NULL AND auto_assign_since IS NULL
+    """)
+    connection.execute("""
+        INSERT INTO categories (name, origin)
+        SELECT DISTINCT btrim(category), 'imported' FROM screenshots WHERE btrim(category) <> ''
+        ON CONFLICT (name) DO NOTHING
+    """)
+    connection.execute("UPDATE categories SET keywords='{}' WHERE keywords IS NULL")
+    connection.execute("ALTER TABLE categories ALTER COLUMN keywords SET DEFAULT '{}', ALTER COLUMN keywords SET NOT NULL")
+    connection.execute("INSERT INTO schema_migrations (version) VALUES (3)")
+
+
+def initialize_category_management(connection):
+    if connection.execute("SELECT 1 FROM schema_migrations WHERE version=4").fetchone():
+        return
+    # A permanent ID addresses a profile, even after a rename. Keep category
+    # text queryable by the existing search index and cascade changes atomically.
+    connection.execute("""
+        ALTER TABLE categories
+          ADD COLUMN id UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+          ADD COLUMN aliases TEXT[] NOT NULL DEFAULT '{}',
+          ADD COLUMN archived_at TIMESTAMPTZ,
+          ADD COLUMN merged_into UUID REFERENCES categories(id)
+    """)
+    connection.execute("CREATE UNIQUE INDEX categories_case_idx ON categories(lower(name))")
+    connection.execute("""
+        ALTER TABLE screenshots ADD CONSTRAINT screenshots_category_fk
+        FOREIGN KEY (category) REFERENCES categories(name) ON UPDATE CASCADE
+    """)
+    connection.execute("""
+        ALTER TABLE category_feedback
+          DROP CONSTRAINT category_feedback_category_fkey,
+          ADD CONSTRAINT category_feedback_category_fk FOREIGN KEY (category)
+              REFERENCES categories(name) ON UPDATE CASCADE,
+          ADD CONSTRAINT category_feedback_previous_fk FOREIGN KEY (previous_category)
+              REFERENCES categories(name) ON UPDATE CASCADE
+    """)
+    connection.execute("""
+        CREATE TABLE category_merge_undo (
+            singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+            id UUID NOT NULL DEFAULT gen_random_uuid(),
+            source_id UUID NOT NULL REFERENCES categories(id),
+            target_id UUID NOT NULL REFERENCES categories(id),
+            snapshot JSONB NOT NULL, after_hash TEXT NOT NULL
+        )
+    """)
+    connection.execute("""
+        CREATE OR REPLACE FUNCTION mindvault_forget_merge() RETURNS trigger AS $$
+        BEGIN
+            DELETE FROM category_merge_undo;
+            RETURN NULL;
+        END;
+        $$ LANGUAGE plpgsql
+    """)
+    connection.execute("""
+        CREATE TRIGGER forget_merge_on_delete AFTER DELETE ON screenshots
+        FOR EACH STATEMENT EXECUTE FUNCTION mindvault_forget_merge()
+    """)
+    connection.execute("INSERT INTO schema_migrations (version) VALUES (4)")
+
+
+def initialize_actions(connection):
+    if connection.execute("SELECT 1 FROM schema_migrations WHERE version=6").fetchone():
+        return
+    connection.execute("""
+        CREATE TABLE knowledge_actions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            kind TEXT NOT NULL CHECK (kind IN ('task','decision','draft','experiment')),
+            title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 180),
+            details TEXT NOT NULL DEFAULT '',
+            goal_id UUID REFERENCES goals(id) ON DELETE SET NULL,
+            origin TEXT NOT NULL CHECK (origin IN ('library','answer','topic','briefing','recommendation','actions')),
+            question TEXT NOT NULL DEFAULT '',
+            answer TEXT NOT NULL DEFAULT '',
+            source_count INTEGER NOT NULL CHECK (source_count BETWEEN 1 AND 20),
+            review_on DATE,
+            status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','pending_review','completed','cancelled')),
+            done_at TIMESTAMPTZ,
+            outcome TEXT CHECK (outcome IN ('worked','partial','didnt_work')),
+            result TEXT NOT NULL DEFAULT '',
+            learn BOOLEAN NOT NULL DEFAULT FALSE,
+            reviewed_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            version INTEGER NOT NULL DEFAULT 1,
+            CHECK ((status IN ('pending_review','completed')) = (done_at IS NOT NULL)),
+            CHECK ((status='completed') = (outcome IS NOT NULL)),
+            CHECK ((status='completed') = (reviewed_at IS NOT NULL)),
+            CHECK (status='completed' OR (result='' AND NOT learn))
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE action_sources (
+            action_id UUID NOT NULL REFERENCES knowledge_actions(id) ON DELETE CASCADE,
+            screenshot_id UUID NOT NULL REFERENCES screenshots(id) ON DELETE CASCADE,
+            position SMALLINT NOT NULL,
+            citation SMALLINT,
+            PRIMARY KEY (action_id, screenshot_id),
+            UNIQUE (action_id, position)
+        )
+    """)
+    connection.execute("CREATE INDEX action_sources_screenshot_idx ON action_sources(screenshot_id)")
+    connection.execute("CREATE INDEX actions_review_idx ON knowledge_actions(status, review_on)")
+    # A saved answer can quote any of its sources. Forget the entire snapshot
+    # when any one disappears. The owner's action and result remain independent.
+    connection.execute("""
+        CREATE FUNCTION mindvault_forget_action_answer() RETURNS trigger AS $$
+        BEGIN
+            UPDATE knowledge_actions SET answer='', question='', version=version+1, updated_at=now()
+            WHERE id IN (SELECT action_id FROM action_sources WHERE screenshot_id=OLD.id);
+            RETURN OLD;
+        END;
+        $$ LANGUAGE plpgsql
+    """)
+    connection.execute("""
+        CREATE TRIGGER forget_action_answer BEFORE DELETE ON screenshots
+        FOR EACH ROW EXECUTE FUNCTION mindvault_forget_action_answer()
+    """)
+    connection.execute("INSERT INTO schema_migrations (version) VALUES (6)")
 
 
 def initialize_database() -> None:
@@ -49,6 +196,26 @@ def initialize_database() -> None:
                 created_at TIMESTAMPTZ NOT NULL DEFAULT now()
             )
         """)
+        connection.execute("""
+            ALTER TABLE categories
+                ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '',
+                ADD COLUMN IF NOT EXISTS keywords TEXT[],
+                ADD COLUMN IF NOT EXISTS profile_embedding vector(768),
+                ADD COLUMN IF NOT EXISTS auto_assign_since TIMESTAMPTZ
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS category_feedback (
+                screenshot_id UUID NOT NULL REFERENCES screenshots(id) ON DELETE CASCADE,
+                category TEXT NOT NULL REFERENCES categories(name) ON DELETE CASCADE,
+                decision TEXT NOT NULL CHECK (decision IN ('accepted', 'rejected')),
+                previous_category TEXT,
+                previous_status TEXT,
+                batch_id UUID,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                PRIMARY KEY (screenshot_id, category)
+            )
+        """)
+        connection.execute("CREATE INDEX IF NOT EXISTS category_feedback_batch_idx ON category_feedback(batch_id)")
         connection.execute("ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS why_saved TEXT NOT NULL DEFAULT ''")
         connection.execute("ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS goal_id UUID REFERENCES goals(id) ON DELETE SET NULL")
         connection.execute("ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS goal_linked_at TIMESTAMPTZ")
@@ -177,17 +344,24 @@ def initialize_database() -> None:
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
             )
         """)
+        initialize_category_profiles(connection)
+        initialize_category_management(connection)
+        # A discovery decision only needs membership. Originals, OCR and notes
+        # stay on the screenshot and deleting a screenshot forgets its membership.
         connection.execute("""
-            INSERT INTO categories (name)
-            VALUES ('Unsorted'), ('AI & Technology'), ('Food & Recipes'),
-                   ('Business & Work'), ('Learning & Ideas')
-            ON CONFLICT (name) DO NOTHING
+            CREATE TABLE IF NOT EXISTS category_discovery_members (
+                group_key TEXT NOT NULL,
+                screenshot_id UUID NOT NULL REFERENCES screenshots(id) ON DELETE CASCADE,
+                category_id UUID REFERENCES categories(id),
+                PRIMARY KEY(group_key, screenshot_id)
+            )
         """)
+        connection.execute("INSERT INTO schema_migrations (version) VALUES (5) ON CONFLICT DO NOTHING")
+        initialize_actions(connection)
         connection.execute("""
-            INSERT INTO categories (name)
-            SELECT DISTINCT btrim(category) FROM screenshots
-            WHERE btrim(category) <> ''
-            ON CONFLICT (name) DO NOTHING
+            ALTER TABLE screenshots
+                ADD COLUMN IF NOT EXISTS visual_context JSONB,
+                ADD COLUMN IF NOT EXISTS visual_embedding vector(768)
         """)
         connection.execute("""
             CREATE INDEX IF NOT EXISTS screenshots_fts_idx

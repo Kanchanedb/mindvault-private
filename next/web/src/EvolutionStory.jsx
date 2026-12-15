@@ -5,11 +5,13 @@ import indexImage from '../../../evolution/02-index.png'
 import connect from '../../../evolution/03-connect.png'
 import ask from '../../../evolution/04-ask.png'
 import learn from '../../../evolution/05-learn.png'
+import apply from '../../../evolution/06-apply.png'
+import track from '../../../evolution/07-track.png'
 
 const chapters = [
   { name: 'Overview', image: overview, file: 'product-evolution.png',
-    alt: 'A rice recipe moves through capture, indexing, connections, a cited answer and feedback.',
-    story: 'The first Mac prototype helped you find a saved image. Today you can ask a question, check the exact line and tell MindVault whether the idea helped.' },
+    alt: 'A saved rice recipe becomes a searchable source, a cited answer and an experiment. The cook records how the rice turned out.',
+    story: 'The first Mac prototype helped you find a saved image. Now you can check an answer against the original, try the idea and keep a record of what worked.' },
   { name: 'Capture', image: capture, file: '01-capture.png', range: [1, 2],
     alt: 'Tesseract reads “Simmer for 15 min” from the screenshot. A separate note says “Try this on Sunday”.',
     story: 'The first hurdle was reading a picture. Optical character recognition (OCR) turned pixels into editable words. You can always check them against the original.' },
@@ -22,10 +24,22 @@ const chapters = [
   { name: 'Ask', image: ask, file: '04-ask.png', range: [10, 13],
     alt: 'The question “How long should the rice simmer?” leads to a highlighted recipe passage and the cited answer “15 min [1]”.',
     story: 'Early answers could show unrelated sources. Retrieval-augmented generation (RAG) now uses passages selected at question time. A factual reply points back to the evidence.' },
-  { name: 'Learn', image: learn, file: '05-learn.png', range: [14, 21],
+  { name: 'Learn', image: learn, file: '05-learn.png', range: [14, 22],
     alt: 'Useful and Applied affect reminders. Confirming Recipes gives the category matcher an example for future suggestions.',
-    story: 'Fixed filing rules gave way to examples you confirm or reject. A provisional label needs your confirmation before it can teach the matcher. Tracking outcomes is still ahead.' },
+    story: 'Your corrections help MindVault recognize similar screenshots. Marking a reminder Applied tells MindVault that you used the idea. How did it turn out?' },
+  { name: 'Apply', image: apply, file: '06-apply.png', range: [23, 23], page: 'actions', link: 'Open Actions',
+    alt: 'Use this answer turns the cited 15-minute simmer time into an experiment with a Sunday review date.',
+    story: 'You can turn a screenshot or a cited answer into a task, decision, draft or experiment. Set a review date and the plan comes back in your briefing.' },
+  { name: 'Track', image: track, file: '07-track.png', range: [24, 24], page: 'analytics', link: 'Open Analytics',
+    alt: 'A Sunday review asks how the experiment went. The cook chooses Worked and writes that the rice came out fluffy.',
+    story: 'You can mark an action done, then record the result when you know it. Knowledge impact shows your outcomes. You choose whether each result should influence suggestions.' },
 ]
+
+export function decisionLabel(range) {
+  if (!range) return 'All decisions'
+  const [first, last] = range.map(n => String(n).padStart(2, '0'))
+  return first === last ? 'Decision ' + first : 'Decisions ' + first + '–' + last
+}
 
 export default function EvolutionStory({ onHistory, onTry }) {
   const [current, setCurrent] = useState(0)
@@ -60,12 +74,13 @@ export default function EvolutionStory({ onHistory, onTry }) {
       {navigation}
       <button className="story-zoom" onClick={() => modal.current.showModal()}>Enlarge</button>
       <a href={slide.image} download={slide.file}>Save image ↓</a>
-      <button onClick={() => onTry(slide.name === 'Ask' ? 'Ask' : 'Search')}>Try it live ↓</button>
+      {slide.page ? <a href={'#' + slide.page}>{slide.link} →</a>
+        : <button onClick={() => onTry(slide.name === 'Ask' ? 'Ask' : 'Search')}>Try it live ↓</button>}
     </div>
     <div className="story-note" aria-live="polite">
       <p><strong>{slide.range ? 'What changed' : 'The story so far'}</strong> {slide.story}</p>
       <button onClick={() => onHistory(slide.range)}>
-        {slide.range ? 'Decisions ' + slide.range.map(n => String(n).padStart(2, '0')).join('–') : 'All decisions'} ↓
+        {decisionLabel(slide.range)} ↓
       </button>
     </div>
     <dialog ref={modal} className="story-dialog" aria-label="Illustrated story" onClick={e => {

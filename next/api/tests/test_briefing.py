@@ -36,6 +36,16 @@ def card(pick, rows, goals=()):
 
 
 class DailyBriefingTests(unittest.TestCase):
+    def test_optional_outcome_can_change_priority_without_hiding_or_admitting_items(self):
+        rows = [capture("a", PRUNING, 16), capture("b", ROLLOUT, 15),
+                capture("source", DISCOVERY, outcome_signal="worked")]
+        pairs = [link("source", "b", .81)]
+        self.assertEqual(picks(rows, pairs)[0]["screenshot_id"], "b")
+        rows[-1]["outcome_signal"] = "didnt_work"
+        self.assertEqual(picks(rows, pairs)[0]["screenshot_id"], "a")
+        rows[0]["rating"] = "off_topic"
+        self.assertEqual(picks(rows, pairs)[0]["screenshot_id"], "b")
+
     def test_older_unannotated_screenshot_qualifies_without_vectors(self):
         rows = [capture("old", PRUNING, 16), capture("empty", "", 50),
                 capture("opened", ROLLOUT, 30, last_opened_at=NOW - timedelta(days=3)),
@@ -164,6 +174,8 @@ class DailyBriefingTests(unittest.TestCase):
         def execute(statement, params=None):
             if "clock_timestamp()" in statement:
                 return MagicMock(**{"fetchone.return_value": {"current_time": NOW}})
+            if "knowledge_actions" in statement:
+                return MagicMock(**{"fetchall.return_value": []})
             if "FROM screenshots s" in statement:
                 return MagicMock(**{"fetchall.return_value": [row]})
             if "FROM goals" in statement:

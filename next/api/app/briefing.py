@@ -4,9 +4,10 @@ import math
 from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta
 
+from .actions import action_list
 from .database import connect
 from .recommendations import (
-    MIN_EXAMPLE_SIMILARITY, WEEK, keywords, match_evidence, preference_adjustment,
+    MIN_EXAMPLE_SIMILARITY, WEEK, attach_outcomes, feedback_signal, keywords, match_evidence, preference_adjustment,
     repeat_capture, supporting_excerpt,
 )
 from .services import MIN_CONNECTION_SIMILARITY
@@ -79,12 +80,8 @@ def choose_items(docs, goals, pairs, now):
             edges[a][b] = edges[b][a] = pair["similarity"]
     signals = {}
     for key, row in docs.items():
-        if row["rating"]:
-            signals[key] = row["rating"]
-        elif row["applied_at"]:
-            signals[key] = "applied"
-        elif row["open_count"] >= 2:
-            signals[key] = "opened"
+        if signal := feedback_signal(row):
+            signals[key] = signal
     hidden = [row for row in docs.values() if _paused(row, now) or _recent(row, now)]
     visible = {key: row for key, row in docs.items() if not repeat_capture(row, hidden)}
     choices = defaultdict(list)
@@ -181,6 +178,7 @@ def _card(pick, docs, goals, now):
             reason = "Both mention " + ", ".join(sorted(terms, key=lambda t: (-len(t), t))[:3]) + "."
     return {
         "id": row["id"], "kind": kind, "title": caption(row), "filename": row["original_name"],
+        "goal_id": pick["goal_id"] or row["goal_id"],
         "excerpt": supporting_excerpt(text, terms), "reason": reason, "rating": row["rating"],
         "shown": bool(row["last_shown_at"] and now - row["last_shown_at"] < WEEK),
         "related": {"id": other["id"], "title": caption(other), "filename": other["original_name"],
@@ -231,6 +229,9 @@ def daily_briefing():
             FOR KEY SHARE OF s
         """).fetchall()
         goals = {g["id"]: g for g in db.execute("SELECT id::text, name, intent FROM goals FOR KEY SHARE")}
+        # Owner-scheduled reviews are independent of OCR, ranking and cooldowns.
+        reviews = action_list(db, today, due_only=True)
+        attach_outcomes(db, rows)
         docs = _documents(rows)
         picks = db.execute("""
             SELECT b.screenshot_id::text, b.kind, b.related_id::text, b.goal_id::text,
@@ -250,5 +251,5 @@ def daily_briefing():
                 """, (today, i, item["screenshot_id"], item["kind"], item["related_id"], item["goal_id"]))
 
     items = [_card(pick, docs, goals, now) for pick in picks]
-    return {"date": today, "next_day": tomorrow, "library_count": len(rows),
+    return {"date": today, "next_day": tomorrow, "library_count": len(rows), "reviews": reviews,
             "items": [item for item in items if item], "history": _history(rows, now)}
