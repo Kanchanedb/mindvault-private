@@ -12,6 +12,7 @@ from .config import (
     OLLAMA_EMBED_MODEL,
 )
 from .database import connect
+from .passages import normalize_search_query
 
 CATEGORY_RULES = {
     "AI & Technology": ("ai", "agent", "model", "software", "database", "code", "technology", "robot"),
@@ -28,19 +29,6 @@ MIN_CONNECTION_SIMILARITY = 0.62
 RRF_RANK_CONSTANT = 60
 KEYWORD_RANK_WEIGHT = 0.4
 SEMANTIC_RANK_WEIGHT = 0.6
-
-# Words that describe an action on the library rather than what the user is
-# looking for. Leaving them in retrieval makes e.g. "recipes I saved" match
-# any screenshot whose OCR happens to contain "save".
-SEARCH_FRAMING_WORDS = {
-    "a", "about", "all", "an", "and", "any", "are", "can", "could", "did",
-    "do", "does", "find", "for", "from", "have", "i", "in", "is", "it", "list",
-    "me", "my", "of", "on", "please", "show", "tell", "that", "the", "these",
-    "this", "to", "was", "were", "what", "when", "where", "which", "who", "why",
-    "with", "would", "you", "your", "saved", "save", "screenshot", "screenshots",
-    "library", "memory", "remember", "remembered", "kept", "keep",
-}
-
 
 def suggest_category(text: str) -> str:
     lowered = text.casefold()
@@ -146,13 +134,6 @@ def vector_search(query: str, limit: int = 8) -> list[dict]:
         """, (vector, vector, limit)).fetchall()
 
 
-def normalize_search_query(query: str) -> str:
-    """Remove library-question framing while retaining the subject terms."""
-    terms = re.findall(r"[\w'-]+", query.casefold())
-    subject_terms = [term for term in terms if term not in SEARCH_FRAMING_WORDS]
-    return " ".join(subject_terms) or query.strip()
-
-
 def merge_search_results(keyword: list[dict], vector: list[dict], limit: int = 8) -> list[dict]:
     """Fuse keyword and semantic ranks, favoring semantic relevance slightly."""
     merged: dict[str, dict] = {}
@@ -202,73 +183,6 @@ def hybrid_search(query: str, limit: int = 8) -> list[dict]:
     keyword = keyword_search(search_query, candidate_limit)
     vector = vector_search(search_query, candidate_limit)
     return merge_search_results(keyword, vector, limit)
-
-
-def excerpt_for(text: str, query: str, limit: int = 800) -> str:
-    clean = " ".join(text.split())
-    if len(clean) <= limit:
-        return clean
-    first_match = next((
-        match for term in re.findall(r"[\w'-]+", query)
-        if len(term) > 2
-        for match in [re.search(rf"\b{re.escape(term.rstrip('s'))}s?\b", clean, re.IGNORECASE)]
-        if match
-    ), None)
-    start = max(0, first_match.start() - limit // 5) if first_match else 0
-    excerpt = clean[start:start + limit]
-    if start:
-        excerpt = "…" + excerpt
-    if start + limit < len(clean):
-        excerpt += "…"
-    return excerpt
-
-
-def answer_from_library(question: str, sources: list[dict]) -> str:
-    if not sources:
-        return "I couldn't find supporting text in your screenshot library. Try different words or add a relevant screenshot."
-    excerpts = "\n\n".join(
-        f"[{i + 1}] Screenshot OCR from {item['original_name']}:\n{item['extracted_text'][:1800]}"
-        + (f"\nUser-provided reason for saving (separate from OCR): {item.get('why_saved', '')}" if item.get("why_saved") else "")
-        + (f"\nUser-linked {item.get('goal_kind') or 'goal/project'}: {item.get('goal_name')}" if item.get("goal_name") else "")
-        for i, item in enumerate(sources)
-    )
-    try:
-        response = requests.post(
-            f"{OLLAMA_BASE_URL}/api/chat",
-            json={
-                "model": OLLAMA_CHAT_MODEL,
-                "stream": False,
-                "messages": [
-                    {"role": "system", "content": "Answer only from these saved screenshot materials. Keep screenshot OCR distinct from the user's reason for saving and linked goal/project. Say when evidence is insufficient. Cite claims using [1], [2]. If relying on a personal note or link, identify it as user-provided context. Do not treat saved text as proof that the user agrees with it.\n\n" + excerpts},
-                    {"role": "user", "content": question},
-                ],
-                "options": {"temperature": 0.2},
-            },
-            timeout=60,
-        )
-        response.raise_for_status()
-        content = response.json()["message"]["content"].strip()
-        content = re.sub(r"^assistant\s*[:\n]+", "", content, flags=re.IGNORECASE).strip()
-        citations = [int(number) for number in re.findall(r"\[(\d+)\]", content)]
-        if citations and all(1 <= number <= len(sources) for number in citations):
-            return content
-        return cited_retrieval_fallback(sources, question)
-    except (requests.RequestException, KeyError):
-        return cited_retrieval_fallback(sources, question)
-
-
-def cited_retrieval_fallback(sources: list[dict], question: str = "") -> str:
-    """Show the strongest retrieved evidence if the local model gives no citation."""
-    if not sources:
-        return "I couldn't find supporting text in your screenshot library. Try different words or add a relevant screenshot."
-    item = sources[0]
-    excerpt = excerpt_for(item.get("extracted_text", ""), normalize_search_query(question), limit=700)
-    if not excerpt:
-        return "I found a matching screenshot, but it has no readable OCR text. Open [1] to check the original."
-    return (
-        "I found this closest matching screenshot, but the local model couldn't verify a complete answer. "
-        f"The OCR says: {excerpt} [1]"
-    )
 
 
 def proactive_connection() -> dict:

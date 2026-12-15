@@ -41,13 +41,13 @@ def caption(row):
     return excerpt(snippets[0], 85) if snippets else row["original_name"]
 
 
-def passages(text):
+def passages(text, min_words=3):
     """Join wrapped OCR lines within a paragraph, leaving separate slide elements apart."""
     result = []
     for paragraph in re.split(r"\n\s*\n|(?<=[.!?])\s+(?=[A-Z])", text):
         phrase = " ".join(paragraph.split()).strip(" |,;:-")
         tokens = words(phrase)
-        if len(tokens) < 3 or phrase.endswith(("...", "…")):
+        if len(tokens) < min_words or phrase.endswith(("...", "…")):
             continue
         if sum(c.isalpha() for c in phrase) / max(1, len(phrase)) < .69:
             continue
@@ -155,6 +155,20 @@ def label_topic(reps, rows, terms, frequencies, titles):
     return titles[reps[0]]
 
 
+def topic_evidence(key, text, phrase):
+    """Keep the selected passage and the surrounding text that gives it meaning."""
+    clean = " ".join(text.split())
+    anchor = clean.index(phrase.removesuffix("…"))
+    start = max(0, anchor - 200)
+    if start and not clean[start - 1].isspace():
+        start = clean.find(" ", start, anchor) + 1 or anchor
+    end = start + 360
+    snippet = clean[start:end]
+    if end < len(clean) and not clean[end].isspace():
+        snippet = snippet.rpartition(" ")[0] or snippet
+    return {"id": key, "excerpt": snippet.rstrip()}
+
+
 def connection_summary(title, highlights, rows, titles, terms):
     # Ground the sentence in distinctive passages from two different representatives.
     subject = {word for word in words(title) if word not in STOP}
@@ -182,7 +196,7 @@ def connection_summary(title, highlights, rows, titles, terms):
 
     best_score, result = float("-inf"), None
     for i, first_options in enumerate(choices):
-        for second_options in choices[i + 1:]:
+        for j, second_options in enumerate(choices[i + 1:], start=i + 1):
             for first_score, first, left in first_options:
                 for second_score, second, right in second_options:
                     overlap = left & right
@@ -193,10 +207,25 @@ def connection_summary(title, highlights, rows, titles, terms):
                     score = first_score + second_score + min(len(overlap), 3) + (2 if i == 0 else 0)
                     if score > best_score:
                         best_score = score
-                        result = f"The captures share a focus on {focus}, from {quoted(first)} to {quoted(second)}."
+                        result = focus, [(highlights[i], first), (highlights[j], second)]
     if result:
-        return result
-    return f"{quoted(titles[highlights[0]])} and {quoted(titles[highlights[1]])} cover related material in {title}."
+        focus, pair = result
+        summary = f"The captures share a focus on {focus}, from {quoted(pair[0][1])} to {quoted(pair[1][1])}."
+    else:
+        pair = []
+        for key in highlights:
+            text = rows[key]["extracted_text"]
+            readable = passages(text)
+            if not readable:
+                # A short diagram heading may be the only readable text in the capture.
+                readable = [phrase for line in text.splitlines() for phrase in passages(line, min_words=2)]
+            if readable:
+                pair.append((key, readable[0]))
+            if len(pair) == 2:
+                break
+        first, second = [key for key, _ in pair] if len(pair) == 2 else highlights[:2]
+        summary = f"{quoted(titles[first])} and {quoted(titles[second])} cover related material in {title}."
+    return summary, [topic_evidence(key, rows[key]["extracted_text"], phrase) for key, phrase in pair]
 
 
 def build_topic_graph(screenshots, similarities, feedback):
@@ -251,12 +280,13 @@ def build_topic_graph(screenshots, similarities, feedback):
 
         title = label_topic(order, rows, terms, frequencies, titles)
         if len(highlights) >= 2:
-            summary = connection_summary(title, highlights, rows, titles, terms)
+            summary, evidence = connection_summary(title, highlights, rows, titles, terms)
         else:
             summary = f'{len(variants[anchor])} captures share closely matching screenshot text.'
+            evidence = []
         members = [member for k in order for member in sorted(variants[k], key=lambda x: (x != k, x))]
         membership.update(dict.fromkeys(members, anchor))
-        topics.append({"id": anchor, "title": title, "summary": summary, "members": members,
+        topics.append({"id": anchor, "title": title, "summary": summary, "evidence": evidence, "members": members,
                        "highlights": highlights, "feedback_state": feedback.get(anchor)})
         # Modest breadth bonus. Duplicate captures never add weight.
         home_scores[anchor] = sum(centrality.values()) / len(order) + .05 * math.log2(min(8, len(order)))
@@ -271,6 +301,16 @@ def build_topic_graph(screenshots, similarities, feedback):
             "home_topic_ids": home_ids, "min_similarity": MIN_CONNECTION_SIMILARITY}
 
 
+def library_similarities(connection, minimum=MIN_CONNECTION_SIMILARITY):
+    return connection.execute("""
+        SELECT a.id AS source, b.id AS target, 1 - (a.embedding <=> b.embedding) AS similarity
+        FROM screenshots a JOIN screenshots b ON a.id < b.id
+        WHERE a.embedding IS NOT NULL AND b.embedding IS NOT NULL
+          AND 1 - (a.embedding <=> b.embedding) >= %s
+        ORDER BY a.id, b.id
+    """, (minimum,)).fetchall()
+
+
 def library_topics():
     with connect() as connection:
         screenshots = connection.execute("""
@@ -278,12 +318,6 @@ def library_topics():
                    why_saved, embedding IS NOT NULL AS indexed
             FROM screenshots ORDER BY id
         """).fetchall()
-        similarities = connection.execute("""
-            SELECT a.id AS source, b.id AS target, 1 - (a.embedding <=> b.embedding) AS similarity
-            FROM screenshots a JOIN screenshots b ON a.id < b.id
-            WHERE a.embedding IS NOT NULL AND b.embedding IS NOT NULL
-              AND 1 - (a.embedding <=> b.embedding) >= %s
-            ORDER BY a.id, b.id
-        """, (MIN_CONNECTION_SIMILARITY,)).fetchall()
+        similarities = library_similarities(connection)
         feedback = {str(row["topic_id"]): row["state"] for row in connection.execute("SELECT topic_id, state FROM topic_feedback")}
     return build_topic_graph(screenshots, similarities, feedback)

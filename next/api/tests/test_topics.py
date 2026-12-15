@@ -27,12 +27,49 @@ class TopicTests(unittest.TestCase):
         topic, = result["topics"]
         self.assertEqual(set(topic["members"]), {"methods", "repeat", "example"})
         self.assertEqual(set(topic["highlights"]), {"methods", "example"})
+        self.assertEqual({entry["id"] for entry in topic["evidence"]}, {"methods", "example"})
         self.assertEqual(result["home_topic_ids"], [topic["id"]])
         by_id = {node["id"]: node for node in result["nodes"]}
         self.assertEqual(by_id["repeat"]["representative_id"], "methods")
         self.assertIsNone(by_id["solo"]["topic_id"])
         self.assertFalse(by_id["solo"]["indexed"])
         self.assertEqual(len(result["edges"]), 3)
+
+    def test_summary_cites_its_actual_pair_and_includes_context_beyond_display_title(self):
+        rows = [
+            screenshot("a", "Anchor", "88 @@"),
+            screenshot("b", "Streams", "#" * 420 + "\n\nSurvey crews collect stream samples after snowfall "
+                       "and repeat their measurements at regular intervals to document seasonal changes "
+                       "in the spring runoff. " + "They also record flood marks on nearby banks. " * 9),
+            screenshot("c", "Soil", "Survey crews estimate soil moisture by comparing root samples."),
+        ]
+        edges = [match("a", "b", .8), match("a", "c", .8), match("b", "c", .8)]
+        topic, = build_topic_graph(rows, edges, {})["topics"]
+        self.assertEqual(topic["highlights"][0], "a")
+        excerpts = {entry["id"]: entry["excerpt"] for entry in topic["evidence"]}
+        self.assertEqual(set(excerpts), {"b", "c"})
+        self.assertIn("stream samples", topic["summary"])
+        self.assertIn("soil moisture", topic["summary"])
+        self.assertTrue(excerpts["b"].startswith("Survey crews collect"))
+        self.assertIn("seasonal changes", excerpts["b"])
+        for row in rows[1:]:
+            text = excerpts[row["id"]]
+            self.assertLessEqual(len(text), 400)
+            self.assertIn(text, " ".join(row["extracted_text"].split()))
+
+    def test_fallback_uses_readable_originals_and_duplicate_only_groups_supply_no_pair(self):
+        rows = [screenshot("a", "Anchor", ""), screenshot("b", "Wind", "Air speed"),
+                screenshot("c", "Water", "Streams carry sediment downstream.")]
+        edges = [match("a", "b", .8), match("a", "c", .8), match("b", "c", .8)]
+        topic, = build_topic_graph(rows, edges, {})["topics"]
+        self.assertEqual({entry["id"] for entry in topic["evidence"]}, {"b", "c"})
+        self.assertIn("Wind", topic["summary"])
+        self.assertIn("Water", topic["summary"])
+
+        repeated = "These captures show the same weather forecast for the upcoming weekend."
+        duplicates = [screenshot("a", "Forecast", repeated), screenshot("b", "", repeated)]
+        only_versions, = build_topic_graph(duplicates, [match("a", "b", .99)], {})["topics"]
+        self.assertEqual(only_versions["evidence"], [])
 
     def test_home_caps_at_five_and_replaces_dismissed_topic_without_removing_its_map_nodes(self):
         rows, edges = [], []

@@ -5,16 +5,6 @@ from app import main
 
 
 class LibraryPagingTests(unittest.TestCase):
-    def test_qa_displays_only_referenced_sources_and_preserves_their_number(self):
-        matches = [
-            {"id": "unrelated", "original_name": "worksheet.png", "extracted_text": "A business worksheet."},
-            {"id": "recipe", "original_name": "moringa.png", "extracted_text": "Moringa dal and soup recipes."},
-        ]
-        sources = main.cited_sources("The recipes are in this screenshot [2].", matches, "recipes")
-        self.assertEqual(len(sources), 1)
-        self.assertEqual(sources[0]["id"], "recipe")
-        self.assertEqual(sources[0]["citation_number"], 2)
-
     def test_library_page_uses_24_items_and_reports_total(self):
         connection = MagicMock()
         connection.__enter__.return_value = connection

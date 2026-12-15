@@ -81,9 +81,6 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(suggestion["sources"], [])
         chat.assert_not_called()
 
-    def test_answer_fallback_when_library_has_no_evidence(self):
-        self.assertIn("couldn't find supporting text", services.answer_from_library("question", []))
-
     def test_ocr_unavailable_is_distinguished_from_empty_text(self):
         with patch.object(services.shutil, "which", return_value=None):
             text, status = services.extract_text_with_status(Path("unused.png"))
@@ -102,43 +99,6 @@ class SearchTests(unittest.TestCase):
             status = services.save_embedding("asset-id", "a screenshot text")
         self.assertEqual(status, "unavailable")
         self.assertEqual(connection.execute.call_args.args[1][1], "unavailable")
-
-    def test_answer_prompt_contains_numbered_source_for_citations(self):
-        response = MagicMock()
-        response.json.return_value = {"message": {"content": "The saved recipe uses moringa [1]."}}
-        response.raise_for_status.return_value = None
-        source = {"original_name": "recipe.png", "extracted_text": "Recipe with moringa leaves"}
-        with patch.object(services.requests, "post", return_value=response) as chat:
-            answer = services.answer_from_library("What ingredient?", [source])
-        self.assertEqual(answer, "The saved recipe uses moringa [1].")
-        self.assertIn("[1] Screenshot OCR from recipe.png", chat.call_args.kwargs["json"]["messages"][0]["content"])
-
-    def test_uncited_model_answer_becomes_numbered_retrieval_fallback(self):
-        response = MagicMock()
-        response.json.return_value = {"message": {"content": "The screenshot contains a recipe."}}
-        response.raise_for_status.return_value = None
-        source = {"original_name": "recipe.png", "extracted_text": "Moringa dal uses moringa leaves."}
-        with patch.object(services.requests, "post", return_value=response):
-            answer = services.answer_from_library("What recipe?", [source])
-        self.assertIn("couldn't verify a complete answer", answer)
-        self.assertIn("[1]", answer)
-        self.assertIn("Moringa dal", answer)
-
-    def test_uncited_fallback_shows_only_the_best_match(self):
-        sources = [
-            {"original_name": "moringa-recipes.png", "extracted_text": "Moringa dal, coconut stir-fry, and moringa soup."},
-            {"original_name": "unrelated.png", "extracted_text": "Unrelated saved notes and email templates."},
-        ]
-        answer = services.cited_retrieval_fallback(sources, "What recipes did I save?")
-        self.assertIn("Moringa dal", answer)
-        self.assertIn("[1]", answer)
-        self.assertNotIn("unrelated.png", answer)
-        self.assertNotIn("[2]", answer)
-
-    def test_recipe_excerpt_matches_singular_ocr_word_and_keeps_recipe_list_context(self):
-        text = "Moringa dal recipe with fresh leaves. Coconut stir-fry is next. " + ("filler " * 120) + "Dinner Recipes"
-        excerpt = services.excerpt_for(text, "recipes", limit=60)
-        self.assertTrue(excerpt.startswith("Moringa dal recipe"))
 
 
 if __name__ == "__main__":

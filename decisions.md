@@ -11,6 +11,11 @@
 | Privacy | Local processing and storage for this prototype | No screenshot or OCR content goes to hosted AI by default |
 | Screenshot categories | Apply local OCR-text rules when a category is clear; mark uncertain items for review and offer editable tag suggestions | Organizes a growing library without sending private screenshot text to a hosted model |
 | Goals and projects | The owner can link each screenshot to one goal or project and filter the library by that link alongside its category | The category describes the subject. The optional link records the owner's intended use. |
+| Topic discovery | Search the whole library for related material, including screenshots without notes or links. Keep the My library goal filter limited to saved links. | People can discover a useful connection while retaining control over how they file screenshots. |
+| Recommendations | Apply focus, ratings, snoozes and timing to Suggestions. Keep All related available independently. | Pausing a reminder should leave its source discoverable. |
+| Resurface | Choose up to three cards on the Mac when Home opens. Pin the selection for that calendar day. | The owner can return from another device, even without creating a goal. No background scheduler is needed. |
+| Learn | Accept reversible ratings and Applied marks on the full related list and goal Suggestions. Keep daily feedback separate. Allow local open counting to be paused or cleared. | Explicit judgments should carry more weight than opening a screenshot twice. |
+| Measure | Use local coverage and feedback counts. Calculate usefulness only among items both shown and rated. | A small sample, an unrated impression or an Applied mark alone cannot establish an outcome. |
 | Business model | Unresolved | Validate repeat value first |
 
 ## Current architecture decisions
@@ -24,6 +29,8 @@
 | Vector storage | pgvector `vector` columns; use the embedding model's actual dimension |
 | Vector index/search | Install pg_pinecone and use its local `native` engine; retain pgvector-compatible columns and SQL |
 | Keyword search | PostgreSQL full-text search |
+| Retrieval | Ordinary searches and factual questions combine keyword and semantic ranks. Recognized topics use direct matches and supported connections. Apply selected List filters before paging. See the [retrieval guide](next/retrieval.md). |
+| Personalization | Use the [local activity and feedback tables](next/architecture.md#what-persists) in PostgreSQL. Adjust eligible suggestions using similar examples. Keep model weights unchanged. |
 | OCR | Tesseract locally in the new API; the current Layer 1 app retains its Apple Vision fallback |
 | Embeddings and chat | Optional local Ollama; if unavailable, keep import and keyword search usable and show a clear chat fallback |
 | Image files | Original screenshots in local app storage, with PostgreSQL metadata and OCR text |
@@ -31,7 +38,7 @@
 
 `pg_pinecone` is a PostgreSQL extension that works with pgvector columns; it is not the hosted Pinecone database itself. Its native engine runs inside PostgreSQL; its separate `remote` engine uses Pinecone's managed service. This project chooses the native engine for local processing. See [pg_pinecone's official PGXN release page](https://pgxn.org/dist/pg_pinecone/).
 
-The older Python standard-library app is retired. The React + FastAPI app in `next/` is current and uses a separate PostgreSQL 17 database. Twelve screenshots were present in the library during the December 2026 implementation audit.
+The older Python standard-library app is retired. The React + FastAPI app in `next/` is current and uses a separate PostgreSQL 17 database. Open **Analytics** for current counts. The [architecture guide](next/architecture.md) describes the active system.
 
 ## Layer 1 completion criteria
 
@@ -68,7 +75,7 @@ The older Python standard-library app is retired. The React + FastAPI app in `ne
 2. Design encryption, identity, key recovery, backup, deletion, offline use, and conflict handling before adding remote access or sync.
 3. Decide whether to use local models on iPhone, the Mac, or both; test latency and battery/storage needs.
 4. Review local OCR and retrieval quality with a representative set of screenshots.
-5. Validate that proactive suggestions are useful before adding scheduled briefings or notifications.
+5. Compare [authored recommendation cases](next/api/eval/recommendation_quality.py) with actual ratings in Analytics. Review false positives, neglected topics and repeat reminders before adding scheduled delivery or notifications. Applied records personal use. A future outcome feature would need to capture what happened afterward.
 6. Explore business model only after repeated user value is observed.
 
 The project's `sources/` folder is reference-only and currently contains no screenshots. Any claims drawn from unavailable screenshots remain provisional until those references are supplied and reviewed.

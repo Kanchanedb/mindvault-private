@@ -184,7 +184,6 @@ function TopicMembers({ group, onSelect }) {
     const copies = versions.get(key)
     const main = copies.find(copy => copy.id === key) || node
     groups.push({ main, others: copies.filter(copy => copy.id !== main.id) })
-    if (groups.length === 5) break
   }
   return <ul className="map-members">{groups.map(({ main, others }) => (
     <li key={main.id}>

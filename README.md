@@ -6,6 +6,10 @@ MindVault turns screenshots a person chose to keep into personal memory they can
 
 The **current MindVault app** is the React/Vite + FastAPI implementation under `next/`. Its local-network mode serves the built interface and API over HTTPS from the Mac and supports Safari on the same home Wi-Fi after one-time certificate trust and owner sign-in. PostgreSQL, screenshot files, OCR, embeddings, and model inference remain on the Mac. See [current app instructions](next/README.md).
 
+**What can I use today?** Open [Today’s briefing](next/README.md#todays-briefing) on Home, rate any result in **All related**, and check [Analytics](next/README.md#library-analytics-and-history) for coverage, use and feedback. Notes, ratings and goal links are optional.
+
+**Why do search, goals and Ask show different results?** [How MindVault finds screenshots](next/retrieval.md) follows an FDE search through the library, explains [when filters apply](next/retrieval.md#when-filters-apply) and shows [how keyword and semantic rankings combine](next/retrieval.md#how-hybrid-search-ranks-results).
+
 The earlier Python prototype in `app/` on port `8765` is **retired and stopped**. Its separate PostgreSQL 14.20 service is also stopped; its local data files remain under `.mindvault-local/` and were not deleted. Do not restart that prototype.
 
 ## Product decisions
@@ -24,12 +28,14 @@ The earlier Python prototype in `app/` on port `8765` is **retired and stopped**
 | 2. Ask and understand | Search by meaning, ask questions, see cited screenshots and excerpts | Current app |
 | 3. Think and challenge | Surface assumptions and tensions; let the user correct, reject, or annotate | Later |
 | 4. Connect and act | Link screenshots to a goal or project and find them together in [My library](next/README.md#using-my-library) | Manual links and filters are available. Turning a saved insight into an action is planned. |
-| 5. Proactive partner | Revisit groups of related screenshots and explore nearby ideas | [Home topic suggestions and library map](next/README.md#exploring-topics-and-the-library-map) available. Scheduled resurfacing is planned. |
+| 5. Proactive partner | Discover relevant screenshots, revisit older material and learn from feedback | [Goal suggestions](next/README.md#finding-suggestions-for-a-goal), the [topic map](next/README.md#exploring-topics-and-the-library-map), a daily in-app briefing and local analytics are available. Validate usefulness in daily use before adding notifications. |
 | 6. iPhone and trusted sync | Native user-selected Photos capture, then design trusted sync and recovery | Later |
 
 This is a learner's project: each build should leave a working app and teach one new capability. The Saturday target is intentionally smaller than the full vision and is not a production release.
 
 ## Current app architecture
+
+The [architecture guide](next/architecture.md) maps the screens to their API routes, shows where feedback is stored and explains how both devices see the same daily selection.
 
 ```text
 React/Vite web app  →  FastAPI JSON API  →  Python application services

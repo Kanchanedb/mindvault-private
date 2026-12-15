@@ -1,6 +1,8 @@
 import { useId, useState } from 'react'
 import './TopicCards.css'
 
+const collapsedPreference = 'mindvault.home.topicsCollapsed'
+
 function TopicScreenshot({ node, versions, onOpenAsset }) {
   const title = node.title || node.filename
   return (
@@ -34,7 +36,9 @@ function TopicScreenshot({ node, versions, onOpenAsset }) {
 function TopicCard({ topic, nodesById, expanded, onToggle, onExploreTopic, onOpenAsset, onFeedback }) {
   const detailId = useId()
   const members = topic.members.map(id => nodesById.get(id)).filter(Boolean)
-  const highlights = topic.highlights.map(id => nodesById.get(id)).filter(Boolean).slice(0, 5)
+  const orderedIds = new Set([...topic.highlights, ...topic.members])
+  const originals = [...orderedIds].map(id => nodesById.get(id))
+    .filter(node => node && (!node.representative_id || node.id === node.representative_id))
   const saved = topic.feedback_state === 'saved'
   const [pending, setPending] = useState(false)
   const [feedbackError, setFeedbackError] = useState('')
@@ -69,7 +73,7 @@ function TopicCard({ topic, nodesById, expanded, onToggle, onExploreTopic, onOpe
         {expanded && (
           <>
             <ul className="topic-source-list" aria-label="Related screenshots">
-              {highlights.map(node => (
+              {originals.map(node => (
                 <TopicScreenshot key={node.id} node={node}
                   versions={members.filter(item => item.id !== node.id && item.representative_id === node.id)}
                   onOpenAsset={onOpenAsset} />
@@ -98,37 +102,70 @@ function TopicCard({ topic, nodesById, expanded, onToggle, onExploreTopic, onOpe
 
 export default function TopicCards({ data, onExploreTopic, onOpenAsset, onRefresh, onFeedback, loading, error }) {
   const headingId = useId()
+  const panelId = useId()
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(collapsedPreference) === 'true'
+    } catch {
+      return false
+    }
+  })
   const [expandedId, setExpandedId] = useState(null)
+  const [showAll, setShowAll] = useState(false)
   const topicsById = new Map((data?.topics || []).map(topic => [topic.id, topic]))
   const nodesById = new Map((data?.nodes || []).map(node => [node.id, node]))
-  const topics = (data?.home_topic_ids || [])
+  const highlights = (data?.home_topic_ids || [])
     .map(id => topicsById.get(id))
     .filter(topic => topic && topic.feedback_state !== 'dismissed')
     .slice(0, 5)
+  const available = (data?.topics || []).filter(topic => topic.highlights.length > 1 && topic.feedback_state !== 'dismissed')
+  const topics = showAll ? available : highlights
+
+  function toggleSection() {
+    const nextCollapsed = !collapsed
+    setCollapsed(nextCollapsed)
+    try {
+      localStorage.setItem(collapsedPreference, String(nextCollapsed))
+    } catch {
+      // The disclosure still works when the browser disables storage.
+    }
+  }
 
   return (
     <section className="home-topics" aria-labelledby={headingId} aria-busy={loading}>
       <div className="home-topics-header">
-        <h2 id={headingId}>Topics worth revisiting</h2>
-        <button className="quiet-button" type="button" disabled={loading} onClick={onRefresh}>
+        <h2 id={headingId}>
+          <button className="home-topics-toggle" type="button" onClick={toggleSection}
+            aria-expanded={!collapsed} aria-controls={panelId}>
+            <span className="topic-chevron" aria-hidden="true" />
+            Topics worth revisiting
+          </button>
+        </h2>
+        {!collapsed && <button className="quiet-button" type="button" disabled={loading} onClick={onRefresh}>
           {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
+        </button>}
       </div>
-      {error && <p className="topic-error" role="alert">{error.message || String(error)}</p>}
-      {topics.length > 0 ? (
-        <ul className="topic-card-list">
-          {topics.map(topic => (
-            <TopicCard key={topic.id} topic={topic} nodesById={nodesById}
-              expanded={expandedId === topic.id}
-              onToggle={() => setExpandedId(current => current === topic.id ? null : topic.id)}
-              onOpenAsset={onOpenAsset} onExploreTopic={onExploreTopic} onFeedback={onFeedback} />
-          ))}
-        </ul>
-      ) : loading ? (
-        <p className="topics-state" role="status">Finding connections in your library…</p>
-      ) : !error && (
-        <p className="topics-state">No topics to revisit yet. Suggestions appear here when your indexed screenshots share a topic.</p>
-      )}
+      <div className="home-topics-panel" id={panelId} hidden={collapsed}>
+        {error && <p className="topic-error" role="alert">{error.message || String(error)}</p>}
+        {available.length > highlights.length && <button className="link-button" type="button"
+          aria-expanded={showAll} onClick={() => setShowAll(current => !current)}>
+          {showAll ? 'Show top five topics' : `Show all ${available.length} topics`}
+        </button>}
+        {topics.length > 0 ? (
+          <ul className="topic-card-list">
+            {topics.map(topic => (
+              <TopicCard key={topic.id} topic={topic} nodesById={nodesById}
+                expanded={expandedId === topic.id}
+                onToggle={() => setExpandedId(current => current === topic.id ? null : topic.id)}
+                onOpenAsset={onOpenAsset} onExploreTopic={onExploreTopic} onFeedback={onFeedback} />
+            ))}
+          </ul>
+        ) : loading ? (
+          <p className="topics-state" role="status">Finding connections in your library…</p>
+        ) : !error && (
+          <p className="topics-state">No topics to revisit yet. Suggestions appear here when your indexed screenshots share a topic.</p>
+        )}
+      </div>
     </section>
   )
 }

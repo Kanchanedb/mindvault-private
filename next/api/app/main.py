@@ -1,10 +1,10 @@
 import io
-import re
 import time
 import uuid
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
+from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -12,13 +12,19 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .activity import activity_summary, change_activity, log_feedback, record_open, update_briefing
+from .analytics import library_analytics
+from .ask import answer_from_library
+from .briefing import daily_briefing
 from .auth import SESSION_COOKIE, SESSION_MAX_AGE, create_session, password_is_configured, valid_session, verify_owner_password
 from .config import ALLOWED_HOSTS, MAX_UPLOAD_BYTES, TRUSTED_ORIGINS, UPLOAD_DIR, WEB_DIST_DIR
 from .database import connect, initialize_database
+from .recommendations import update_recommendation
+from .topic_search import find_topic, recommendations_for_goal, screenshot_query, topic_search
 from .topics import library_topics
+from .theme_answer import answer_library_themes
+from .theme_intent import is_library_theme_question
 from .services import (
-    answer_from_library,
-    excerpt_for,
     extract_text_with_status,
     hybrid_search,
     proactive_connection,
@@ -121,6 +127,27 @@ class CreateCategory(BaseModel):
 class CreateGoal(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     kind: str = Field(pattern="^(goal|project)$")
+
+
+class GoalIntent(BaseModel):
+    intent: str = Field(max_length=300)
+
+
+class RecommendationAction(BaseModel):
+    action: Literal["shown", "link", "unlink", "useful", "off_topic", "clear_rating", "snooze",
+                    "unsnooze", "applied", "clear_applied", "clear_opens"]
+
+
+class BriefingAction(BaseModel):
+    action: Literal["shown", "useful", "off_topic", "clear_rating", "snooze", "unsnooze", "applied", "clear_applied"]
+
+
+class OpenContext(BaseModel):
+    goal_id: uuid.UUID | None = None
+
+
+class ActivitySetting(BaseModel):
+    action: Literal["pause", "resume", "clear_opens", "clear_log"]
 
 
 class AskQuestion(BaseModel):
@@ -227,6 +254,83 @@ def create_goal(request: CreateGoal):
     return row
 
 
+@app.put("/api/goals/{goal_id}/intent")
+def save_goal_intent(goal_id: uuid.UUID, update: GoalIntent):
+    with connect() as connection:
+        row = connection.execute(
+            "UPDATE goals SET intent=%s WHERE id=%s RETURNING intent", (update.intent.strip(), goal_id)
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "This goal or project no longer exists.")
+    return row
+
+
+@app.get("/api/goals/{goal_id}/recommendations")
+def get_recommendations(goal_id: uuid.UUID):
+    with connect() as connection:
+        goal = connection.execute(
+            "SELECT id::text, name, kind, intent FROM goals WHERE id=%s", (goal_id,)
+        ).fetchone()
+    if not goal:
+        raise HTTPException(404, "This goal or project no longer exists.")
+    return recommendations_for_goal(goal)
+
+
+@app.put("/api/goals/{goal_id}/recommendations/{asset_id}")
+def record_recommendation(goal_id: uuid.UUID, asset_id: uuid.UUID, update: RecommendationAction):
+    with connect() as connection:
+        row = connection.execute("""
+            SELECT s.goal_id FROM screenshots s JOIN goals g ON g.id=%s
+            WHERE s.id=%s FOR UPDATE OF s
+        """, (goal_id, asset_id)).fetchone()
+        if not row:
+            raise HTTPException(404, "This goal or screenshot is no longer available.")
+        # A rating describes relevance to this goal even when the original is
+        # filed elsewhere. Only explicit link operations can change ownership.
+        if update.action == "link" and row["goal_id"] and row["goal_id"] != goal_id:
+            raise HTTPException(409, "This screenshot is linked elsewhere. Refresh your suggestions.")
+        if update.action == "unlink" and row["goal_id"] != goal_id:
+            raise HTTPException(409, "This screenshot is no longer linked here. Refresh your suggestions.")
+        update_recommendation(connection, goal_id, asset_id, update.action)
+        log_feedback(connection, asset_id, update.action, goal_id)
+    return {"ok": True}
+
+
+@app.get("/api/analytics")
+def get_analytics():
+    return library_analytics()
+
+
+@app.get("/api/briefing")
+def get_briefing():
+    return daily_briefing()
+
+
+@app.put("/api/briefing/{asset_id}")
+def record_briefing_feedback(asset_id: uuid.UUID, update: BriefingAction):
+    with connect() as connection:
+        update_briefing(connection, asset_id, update.action)
+    return {"ok": True}
+
+
+@app.post("/api/assets/{asset_id}/opened")
+def opened_screenshot(asset_id: uuid.UUID, context: OpenContext):
+    with connect() as connection:
+        return {"recorded": record_open(connection, asset_id, context.goal_id)}
+
+
+@app.get("/api/activity")
+def get_activity():
+    with connect() as connection:
+        return activity_summary(connection)
+
+
+@app.put("/api/activity")
+def update_activity(setting: ActivitySetting):
+    with connect() as connection:
+        return change_activity(connection, setting.action)
+
+
 def list_asset_page(q: str = "", page: int = 1, category: str = "all", sort_by: str = "newest", goal_id: uuid.UUID | None = None) -> dict:
     page = max(1, page)
     if category != "all" and len(category) > 80:
@@ -240,7 +344,8 @@ def list_asset_page(q: str = "", page: int = 1, category: str = "all", sort_by: 
             FROM screenshots
         """).fetchone()
     if q.strip():
-        rows = hybrid_search(q.strip(), limit=max(1, summary["total_count"]))
+        topic = find_topic(q.strip(), list_goals()["items"])
+        rows = topic_search(topic) if topic else hybrid_search(q.strip(), limit=max(1, summary["total_count"]))
         if category != "all":
             rows = [row for row in rows if row.get("category") == category]
         if goal_id:
@@ -486,10 +591,12 @@ def update_screenshot(asset_id: uuid.UUID, update: UpdateScreenshot):
             SET title=%s, extracted_text=%s,
                 text_status=CASE WHEN length(btrim(%s)) > 0 THEN 'Text extracted' ELSE 'No text detected' END,
                 category=%s, tags=%s, review_status='confirmed',
-                why_saved=%s, goal_id=%s
+                why_saved=%s, goal_linked_at=CASE WHEN goal_id IS DISTINCT FROM %s::uuid THEN now() ELSE goal_linked_at END,
+                goal_id=%s
             WHERE id=%s
             RETURNING id
-        """, (update.title.strip(), update.extracted_text, update.extracted_text, update.category.strip() or "Unsorted", tags, update.why_saved.strip(), update.goal_id, asset_id)).fetchone()
+        """, (update.title.strip(), update.extracted_text, update.extracted_text, update.category.strip() or "Unsorted",
+              tags, update.why_saved.strip(), update.goal_id, update.goal_id, asset_id)).fetchone()
     if not row:
         raise HTTPException(404, "Screenshot not found.")
     save_embedding(str(asset_id), update.extracted_text, update.why_saved)
@@ -498,33 +605,22 @@ def update_screenshot(asset_id: uuid.UUID, update: UpdateScreenshot):
 
 @app.post("/api/chat")
 def ask_mindvault(request: AskQuestion):
-    matches = hybrid_search(request.question.strip(), limit=5)
-    answer = answer_from_library(request.question.strip(), matches)
-    return {"answer": answer, "sources": cited_sources(answer, matches, request.question.strip())}
-
-
-def cited_sources(answer: str, matches: list[dict], question: str) -> list[dict]:
-    cited_indices = cited_match_indices(answer, len(matches))
-    return [
-        {
-            "id": str(item["id"]),
-            "citation_number": index,
-            "title": item.get("title") or item["original_name"],
-            "original_name": item["original_name"],
-            "excerpt": excerpt_for(item["extracted_text"], question),
-            "why_saved": item.get("why_saved", ""),
-            "goal_name": item.get("goal_name"),
-            "goal_kind": item.get("goal_kind"),
-        }
-        for index, item in enumerate(matches, start=1)
-        if index in cited_indices
-    ]
-
-
-def cited_match_indices(answer: str, source_count: int) -> set[int]:
-    """Return only valid source numbers explicitly cited by the answer."""
-    cited = {int(number) for number in re.findall(r"\[(\d+)\]", answer)}
-    return {number for number in cited if 1 <= number <= source_count}
+    question = request.question.strip()
+    if is_library_theme_question(question):
+        return answer_library_themes(library_topics())
+    query = screenshot_query(question)
+    if query:
+        # A request to browse is a library search. Inferred neighbors must
+        # never be presented as citations supporting an answer.
+        page = list_asset_page(q=query, sort_by="relevance")
+        count = page["total_count"]
+        if count:
+            noun = "screenshot" if count == 1 else "screenshots"
+            return {"answer": f"I found {count} matching {noun} for “{query}”.",
+                    "library_search": {"query": query, "count": count}, "sources": []}
+        return {"answer": f"I couldn't find any matching screenshots for “{query}”.", "sources": []}
+    matches = hybrid_search(question, limit=5) if question else []
+    return answer_from_library(question, matches)
 
 
 @app.get("/api/insight")

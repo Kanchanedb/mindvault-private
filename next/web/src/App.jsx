@@ -1,10 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import LibraryMap from './LibraryMap'
 import TopicCards from './TopicCards'
+import GoalSuggestions, { GoalFeedbackActions, TopicMatch } from './GoalSuggestions'
+import DailyBriefing from './DailyBriefing'
+import LibraryAnalytics from './LibraryAnalytics'
+import ActivityHistory from './ActivityHistory'
 
 function libraryRoute() {
   const [page, topicId] = window.location.hash.slice(1).split('/')
-  const view = ['library', 'map', 'ask'].includes(page) ? page : 'home'
+  const view = ['library', 'map', 'ask', 'analytics'].includes(page) ? page : 'home'
   return { view, topicId: view === 'map' ? topicId || null : null }
 }
 
@@ -45,19 +49,32 @@ function reviewStatus(status) {
   return { label: 'Needs a category', description: 'No category matched the OCR text. Choose one if useful, or leave it Unsorted.' }
 }
 
-function ScreenshotPreview({ id, title, caption, onClose }) {
+function ScreenshotPreview({ id, title, caption, goalId, onClose }) {
   const ref = useRef(null)
+  const counted = useRef(false)
+  const [warning, setWarning] = useState('')
   const titleId = useId()
+  function recordOpen() {
+    // Count a successfully loaded original once per deliberate preview.
+    if (counted.current) return
+    counted.current = true
+    api(`/api/assets/${id}/opened`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ goal_id: goalId || null }),
+    }).catch(() => setWarning('This open could not be recorded locally.'))
+  }
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal()
   }, [])
   return <dialog ref={ref} className="screenshot-dialog" aria-labelledby={titleId}
     onClose={onClose} onClick={event => { if (event.target === ref.current) ref.current.close() }}>
     <header className="screenshot-preview-header">
-      <div><h2 id={titleId}>{title}</h2><p>{caption}</p></div>
+      <div><h2 id={titleId}>{title}</h2><p>{caption}</p>{warning && <p role="status">{warning}</p>}</div>
       <button className="quiet-button" type="button" onClick={() => ref.current.close()}>Close preview</button>
     </header>
-    <div className="screenshot-preview-stage"><img src={`/api/assets/${id}/image`} alt={`Original screenshot: ${title}`} /></div>
+    <div className="screenshot-preview-stage"><img src={`/api/assets/${id}/image`} onLoad={recordOpen}
+      onError={() => setWarning('The original could not be loaded. Try reopening the screenshot.')}
+      alt={`Original screenshot: ${title}`} /></div>
   </dialog>
 }
 
@@ -92,7 +109,7 @@ function MatchIndicator({ asset }) {
   </div>
 }
 
-function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCreateCategory, onCreateGoal, onSave, onDelete, onRetryOcr, onRetryEmbedding }) {
+function AssetCard({ asset, categories, goals, showMatchIndicator = false, onOpenSource, onTopicAction, selectedGoalId, onCreateCategory, onCreateGoal, onSave, onDelete, onRetryOcr, onRetryEmbedding }) {
   const initialTitle = asset.title?.trim() || titleFromText(asset.extracted_text || '', asset.original_name)
   const [title, setTitle] = useState(initialTitle)
   const [text, setText] = useState(asset.extracted_text || '')
@@ -112,8 +129,10 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCre
   const [linkedGoalKind, setLinkedGoalKind] = useState('goal')
   const [linkedGoalError, setLinkedGoalError] = useState('')
   const [savingLinkedGoal, setSavingLinkedGoal] = useState(false)
-  const previewRef = useRef(null)
-  const excerpt = excerptFromText(text, title)
+  const [feedbackBusy, setFeedbackBusy] = useState(false)
+  const [feedbackError, setFeedbackError] = useState('')
+  const match = asset.topic_match
+  const excerpt = asset.topic_match?.excerpt || excerptFromText(text, title)
   const textStatus = text.trim()
     ? 'Text extracted'
     : asset.text_status?.toLowerCase().includes('unavailable') ? 'OCR unavailable'
@@ -121,11 +140,20 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCre
         : 'No text detected'
 
   useEffect(() => {
-    const dialog = previewRef.current
-    if (!dialog) return
-    if (previewOpen && !dialog.open) dialog.showModal()
-    if (!previewOpen && dialog.open) dialog.close()
-  }, [previewOpen])
+    if (!expanded) setGoalId(asset.goal_id || '')
+  }, [asset.goal_id, expanded])
+
+  async function rateMatch(item, action) {
+    setFeedbackBusy(true)
+    setFeedbackError('')
+    try {
+      await onTopicAction(item, action)
+    } catch (error) {
+      setFeedbackError(error.message)
+    } finally {
+      setFeedbackBusy(false)
+    }
+  }
 
   async function save() {
     setSaving(true)
@@ -186,10 +214,16 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCre
         <div className="asset-summary-meta"><span className="category-badge">{asset.category || 'Unsorted'}</span><span className="ocr-state">{textStatus}</span><span className={`review-state ${asset.review_status || 'needs_review'}`} title={reviewStatus(asset.review_status).description}>{reviewStatus(asset.review_status).label}</span>{Boolean(text.trim()) && asset.embedding_status !== 'ready' && <span className="embedding-state">Semantic index unavailable</span>}</div>
         <h3>{title}</h3>
         <p className="asset-excerpt">{excerpt}</p>
-        {showMatchIndicator && <MatchIndicator asset={asset} />}
+        {showMatchIndicator && (asset.topic_match
+          ? <TopicMatch match={asset.topic_match} onOpen={onOpenSource} />
+          : <MatchIndicator asset={asset} />)}
+        {showMatchIndicator && match?.goal && !expanded && <div className="library-match-feedback">
+          <GoalFeedbackActions item={match} goal={match.goal} busy={feedbackBusy} onAction={rateMatch} />
+          {feedbackError && <p role="alert">{feedbackError}</p>}
+        </div>}
         {(asset.why_saved || asset.goal_name) && <div className="asset-personal-context">{asset.why_saved && <p><b>Your note:</b> {asset.why_saved}</p>}{asset.goal_name && <span>Linked {asset.goal_kind || 'goal/project'}: {asset.goal_name}</span>}</div>}
         <p className="asset-filename">File: {asset.original_name}</p>
-        <button className="quiet-button review-button" type="button" aria-expanded={expanded} aria-controls={`editor-${asset.id}`} onClick={() => setExpanded(open => !open)}>
+        <button className="quiet-button review-button" type="button" disabled={feedbackBusy} aria-expanded={expanded} aria-controls={`editor-${asset.id}`} onClick={() => setExpanded(open => !open)}>
           {expanded ? 'Close editor' : asset.review_status === 'confirmed' ? 'Edit details' : 'Review screenshot'}
         </button>
       </div>
@@ -248,13 +282,8 @@ function AssetCard({ asset, categories, goals, showMatchIndicator = false, onCre
         <button className="danger-button" onClick={remove} disabled={saving}>Delete Screenshot</button>
       </div>
     </div>}
-    <dialog ref={previewRef} className="screenshot-dialog" aria-labelledby={`preview-title-${asset.id}`} onClose={() => setPreviewOpen(false)} onClick={event => { if (event.target === event.currentTarget) setPreviewOpen(false) }}>
-      <header className="screenshot-preview-header">
-        <div><h2 id={`preview-title-${asset.id}`}>{title}</h2><p>{asset.original_name}</p></div>
-        <button className="quiet-button" type="button" onClick={() => setPreviewOpen(false)}>Close preview</button>
-      </header>
-      <div className="screenshot-preview-stage"><img src={`/api/assets/${asset.id}/image`} alt={`Full-size screenshot: ${title}`} /></div>
-    </dialog>
+    {previewOpen && <ScreenshotPreview id={asset.id} title={title} caption={asset.original_name}
+      goalId={match?.goal?.id || selectedGoalId} onClose={() => setPreviewOpen(false)} />}
   </article>
 }
 
@@ -298,6 +327,10 @@ export default function App() {
   const [topicError, setTopicError] = useState('')
   const [topicLoading, setTopicLoading] = useState(true)
   const [previewId, setPreviewId] = useState(null)
+  const [suggestionPreview, setSuggestionPreview] = useState(null)
+  const [briefingVersion, setBriefingVersion] = useState(0)
+  const [activityVersion, setActivityVersion] = useState(0)
+  const [goalVersion, setGoalVersion] = useState(0)
   const topicSequence = useRef(0)
   const previewNode = previewId && topicData?.nodes.find(node => node.id === previewId)
   const [messages, setMessages] = useState([])
@@ -313,12 +346,14 @@ export default function App() {
   const uploadRef = useRef(null)
   const captureDialogRef = useRef(null)
   const assetLoadSequence = useRef(0)
+  const lastAssetRequest = useRef([])
   const total = librarySummary.library_total_count
   const categoryCount = librarySummary.category_count
   const visibleAssets = assets
   const selectedGoal = goals.find(item => item.id === selectedGoalId)
 
   async function loadAssets(search = query, requestedPage = page, requestedCategory = categoryFilter, requestedSort = sortOrder, requestedGoalId = selectedGoalId) {
+    lastAssetRequest.current = [search, requestedPage, requestedCategory, requestedSort, requestedGoalId]
     const requestSequence = ++assetLoadSequence.current
     const params = new URLSearchParams({ page: String(requestedPage), category: requestedCategory, sort_by: requestedSort })
     if (search) params.set('q', search)
@@ -329,18 +364,34 @@ export default function App() {
     setLibrarySummary(result)
   }
 
-  function navigate(nextView, nextTopicId = null) {
+  function navigate(nextView, nextTopicId = null, search = '', filters = {}) {
     const hash = nextView === 'map' && nextTopicId ? `map/${nextTopicId}` : nextView
     if (window.location.hash.slice(1) !== hash) window.location.hash = hash
     setRoute(libraryRoute())
     if (nextView === 'home' || nextView === 'library') {
-      setQuery('')
-      setCategoryFilter('all')
-      setSortOrder('newest')
+      setQuery(search)
+      setCategoryFilter(filters.category || 'all')
+      setSortOrder(search ? 'relevance' : 'newest')
       setPage(1)
-      setSelectedGoalId('')
-      loadAssets('', 1, 'all', 'newest', '').catch(error => setNotice(error.message))
+      setSelectedGoalId(filters.goalId || '')
+      if (!search) loadAssets('', 1, filters.category || 'all', 'newest', filters.goalId || '').catch(error => setNotice(error.message))
     }
+  }
+
+  function openSource(item, goalId) {
+    setSuggestionPreview({ id: item.id, title: item.title || item.filename, goalId })
+  }
+
+  async function rateTopic(item, action) {
+    await api(`/api/goals/${item.goal.id}/recommendations/${item.id}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }),
+    })
+    if (action === 'link' || action === 'unlink') {
+      await Promise.all([loadGoals(), loadTopics()])
+    }
+    // Two cards can be rated while a refresh is in flight. Refresh the current
+    // filters after each write, even if another write already triggered a load.
+    await loadAssets(...lastAssetRequest.current)
   }
 
   async function loadCategories() {
@@ -362,12 +413,12 @@ export default function App() {
     return result
   }
 
-  async function createGoal(kind = newGoalKind) {
+  async function createGoal() {
     const name = newGoalName.trim()
     if (!name) return
     setGoalError('')
     try {
-      const result = await createGoalRecord(name, kind)
+      const result = await createGoalRecord(name, newGoalKind)
       if (captureOpen) setCaptureGoal(result.id)
       setNewGoalName('')
       setShowGoalForm(false)
@@ -435,10 +486,19 @@ export default function App() {
     await loadTopics()
   }
 
+  async function refreshLinks() {
+    try {
+      await Promise.all([loadAssets(), loadGoals(), loadTopics()])
+    } catch (error) {
+      setNotice(`Link saved. Could not refresh the library. ${error.message}`)
+    }
+  }
+
   useEffect(() => {
     const changeRoute = () => {
       setRoute(libraryRoute())
       setPreviewId(null)
+      setSuggestionPreview(null)
     }
     window.addEventListener('hashchange', changeRoute)
     return () => window.removeEventListener('hashchange', changeRoute)
@@ -457,6 +517,7 @@ export default function App() {
       ++topicSequence.current
       setTopicData(null)
       setPreviewId(null)
+      setSuggestionPreview(null)
       return
     }
     loadAssets('', 1).catch(error => setNotice(error.message))
@@ -534,14 +595,13 @@ export default function App() {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
     })
     setNotice('Screenshot details saved locally.')
-    await Promise.all([loadAssets(), loadTopics()])
+    await Promise.all([loadAssets(), loadTopics(), loadGoals()])
   }
 
   async function deleteAsset(id) {
     await api(`/api/assets/${id}`, { method: 'DELETE' })
     setNotice('Screenshot and local original deleted.')
-    await loadAssets()
-    await loadTopics()
+    await Promise.all([loadAssets(), loadTopics(), loadGoals()])
   }
 
   async function retryOcr(id) {
@@ -569,7 +629,10 @@ export default function App() {
       const result = await api('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: prompt }),
       })
-      setMessages(old => [...old, { role: 'assistant', text: result.answer, sources: sourcesCitedByAnswer(result.answer, result.sources) }])
+      setMessages(old => [...old, {
+        role: 'assistant', text: result.answer, search: result.library_search,
+        sources: sourcesCitedByAnswer(result.answer, result.sources),
+      }])
     } catch (error) { setMessages(old => [...old, { role: 'assistant', text: error.message, sources: [] }]) }
     finally { setBusy(false) }
   }
@@ -585,12 +648,19 @@ export default function App() {
         <button className={view === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('home')}><span>⌂</span> Home</button>
         <button className={(view === 'library' || view === 'map') ? 'nav-item active' : 'nav-item'} onClick={() => navigate('library')}><span>▤</span> My library <b>{total}</b></button>
         <button className={view === 'ask' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('ask')}><span>✳</span> Ask your library</button>
+        <button className={view === 'analytics' ? 'nav-item active' : 'nav-item'}
+          aria-current={view === 'analytics' ? 'page' : undefined} onClick={() => navigate('analytics')}>
+          <span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 20 20" fill="none"
+            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2.5 2.5v15h15M6 14v-4m5 4V4m5 10V7" />
+          </svg></span> Analytics
+        </button>
       </nav>
       <div className="sidebar-bottom"><span className="privacy-dot" /> Stored on this Mac <small>Learning prototype</small></div>
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div><span className="micro">YOUR SCREENSHOT LIBRARY</span><h1>{view === 'home' ? 'Make your screenshots searchable.' : (view === 'library' || view === 'map') ? 'Your screenshot library.' : 'Ask your library.'}</h1></div><div className="topbar-actions"><button className="primary-button" onClick={startCapture} disabled={busy}>＋ Add screenshots</button><button className="plain-button" onClick={logout}>Sign out</button></div><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden onChange={event => uploadFiles(Array.from(event.target.files || []))} /></header>
+      <header className="topbar"><div><span className="micro">YOUR SCREENSHOT LIBRARY</span><h1>{view === 'analytics' ? 'Library analytics' : view === 'home' ? 'Your daily overview' : (view === 'library' || view === 'map') ? 'Your screenshot library.' : 'Ask your library.'}</h1></div><div className="topbar-actions"><button className="primary-button" onClick={startCapture} disabled={busy}>＋ Add screenshots</button><button className="plain-button" onClick={logout}>Sign out</button></div><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden onChange={event => uploadFiles(Array.from(event.target.files || []))} /></header>
 
       <dialog ref={captureDialogRef} className="capture-dialog" aria-labelledby="capture-title" onClose={() => setCaptureOpen(false)}>
         <form method="dialog" className="capture-modal" onSubmit={event => { event.preventDefault(); if (uploadRef.current) { uploadRef.current.click() } }}>
@@ -608,11 +678,26 @@ export default function App() {
 
       {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice('')}>×</button></div>}
 
+      {view === 'analytics' && <>
+        <LibraryAnalytics api={api} librarySize={total} refreshToken={activityVersion}
+          onBrowse={filters => navigate('library', null, '', filters)} />
+        <ActivityHistory api={api} refreshToken={activityVersion}
+          onChange={() => setActivityVersion(v => v + 1)} onOpen={openSource} />
+      </>}
+
       {view === 'home' && <>
-        <section className="hero">
+        <DailyBriefing api={api} refreshToken={`${briefingVersion}-${total}`} onOpen={openSource}
+          onActivity={() => setActivityVersion(v => v + 1)} />
+        {goals.length ? <GoalSuggestions api={api} goals={goals} librarySize={total}
+          refreshToken={goalVersion} onActivity={() => setBriefingVersion(v => v + 1)}
+          onOpen={openSource} onLinked={refreshLinks} /> : <section className="hero">
           <div><span className="micro">YOUR IDEAS, KEPT CLOSE</span><h2>Save a screenshot.<br /><em>Find it when you need it.</em></h2><p>Choose the screenshots you want to keep. MindVault stores them on this Mac, reads their text, and makes them searchable.</p><button className="text-button" onClick={() => navigate('library')}>Browse your screenshots <span>→</span></button></div>
           <img className="hero-orbit" src="/icons/mindvault.svg" width="180" height="180" alt="" />
-        </section>
+        </section>}
+        {!goals.length && <button type="button" className="text-button" onClick={() => {
+          navigate('library')
+          openGoalForm('goal')
+        }}>Create a goal for personalized suggestions →</button>}
         <section className="stat-row"><div><strong>{total}</strong><span>screenshots saved</span></div><div><strong>{categoryCount}</strong><span>categories in use</span></div><div><strong>Local</strong><span>your library stays here</span></div></section>
         <TopicCards data={topicData} loading={topicLoading} error={topicError} onRefresh={loadTopics}
           onFeedback={saveTopicFeedback} onExploreTopic={id => navigate('map', id)} onOpenAsset={setPreviewId} />
@@ -656,15 +741,20 @@ export default function App() {
             <p>Open <b>Review screenshot</b>, check the extracted text and category, then choose <b>Save &amp; mark reviewed</b>.</p>
           </div>
         </details>
-        {showGoalForm && <form className="goal-create-form" onSubmit={event => { event.preventDefault(); createGoal(newGoalKind) }}>
+        {showGoalForm && <form className="goal-create-form" onSubmit={event => { event.preventDefault(); createGoal() }}>
           <label htmlFor="goal-name">{newGoalKind === 'goal' ? 'New goal' : 'New project'}<input id="goal-name" value={newGoalName} onChange={event => setNewGoalName(event.target.value)} placeholder={newGoalKind === 'goal' ? 'e.g. Build a consistent exercise habit' : 'e.g. Kitchen renovation'} maxLength={120} autoFocus /></label>
           <button className="primary-button" type="submit" disabled={!newGoalName.trim()}>{newGoalKind === 'goal' ? 'Create goal' : 'Create project'}</button>
           <button className="plain-button" type="button" onClick={() => { setShowGoalForm(false); setGoalError('') }}>Cancel</button>
           {goalError && <p role="alert">{goalError}</p>}
         </form>}
-        {selectedGoal && <div className="active-goal-filter"><span>Filtering by {selectedGoal.kind}: <b>{selectedGoal.name}</b></span><button className="plain-button" type="button" onClick={() => { setSelectedGoalId(''); setPage(1) }}>Clear filter</button></div>}
+        {selectedGoal && <div className="active-goal-filter">
+          <span>Linked only · <b>{selectedGoal.name}</b></span>
+          <button className="plain-button" type="button"
+            onClick={() => navigate('library', null, selectedGoal.name)}>Search all related</button>
+          <button className="plain-button" type="button" onClick={() => { setSelectedGoalId(''); setPage(1) }}>Clear filter</button>
+        </div>}
         {showCategoryForm && <form className="library-category-form" onSubmit={addLibraryCategory}><label htmlFor="library-category-name">New category name</label><input id="library-category-name" value={newLibraryCategory} onChange={event => setNewLibraryCategory(event.target.value)} placeholder="e.g. Health & wellbeing" maxLength={80} autoFocus /><button className="primary-button" type="submit" disabled={!newLibraryCategory.trim()}>Add category</button><button className="plain-button" type="button" onClick={() => setShowCategoryForm(false)}>Cancel</button>{libraryCategoryError && <p role="alert">{libraryCategoryError}</p>}</form>}
-        {visibleAssets.length ? <div className="asset-grid">{visibleAssets.map(asset => <AssetCard key={asset.id} asset={asset} categories={categories} goals={goals} showMatchIndicator={Boolean(query.trim())} onCreateCategory={createCategory} onCreateGoal={createGoalRecord} onSave={saveAsset} onDelete={deleteAsset} onRetryOcr={retryOcr} onRetryEmbedding={retryEmbedding} />)}</div> : <div className="empty-state"><span>▧</span><h3>{selectedGoal ? `No screenshots linked to this ${selectedGoal.kind} yet` : query.trim() ? 'No close matches' : categoryFilter !== 'all' ? 'No screenshots match this category' : 'Your library is ready for its first idea'}</h3><p>{selectedGoal ? 'Add or edit screenshots to link them here.' : query.trim() ? 'No screenshot matched those words or was semantically close enough. Try a different phrase.' : categoryFilter !== 'all' ? 'Try another category or show all categories.' : 'Choose screenshots you want to keep. You can link them to a goal or project later.'}</p>{selectedGoal ? <button className="quiet-button" onClick={() => navigate('library')}>Show all screenshots</button> : query.trim() || categoryFilter !== 'all' ? <button className="quiet-button" onClick={() => { setQuery(''); setCategoryFilter('all'); setSortOrder('newest'); setPage(1) }}>Clear filters</button> : <button className="primary-button" onClick={startCapture}>＋ Add screenshots</button>}</div>}
+        {visibleAssets.length ? <div className="asset-grid">{visibleAssets.map(asset => <AssetCard key={asset.id} asset={asset} categories={categories} goals={goals} showMatchIndicator={Boolean(query.trim())} onOpenSource={openSource} onTopicAction={rateTopic} selectedGoalId={selectedGoalId} onCreateCategory={createCategory} onCreateGoal={createGoalRecord} onSave={saveAsset} onDelete={deleteAsset} onRetryOcr={retryOcr} onRetryEmbedding={retryEmbedding} />)}</div> : <div className="empty-state"><span>▧</span><h3>{selectedGoal ? `No screenshots linked to this ${selectedGoal.kind} yet` : query.trim() ? 'No close matches' : categoryFilter !== 'all' ? 'No screenshots match this category' : 'Your library is ready for its first idea'}</h3><p>{selectedGoal ? 'Add or edit screenshots to link them here.' : query.trim() ? 'No screenshot matched those words or was semantically close enough. Try a different phrase.' : categoryFilter !== 'all' ? 'Try another category or show all categories.' : 'Choose screenshots you want to keep. You can link them to a goal or project later.'}</p>{selectedGoal ? <button className="quiet-button" onClick={() => navigate('library')}>Show all screenshots</button> : query.trim() || categoryFilter !== 'all' ? <button className="quiet-button" onClick={() => { setQuery(''); setCategoryFilter('all'); setSortOrder('newest'); setPage(1) }}>Clear filters</button> : <button className="primary-button" onClick={startCapture}>＋ Add screenshots</button>}</div>}
         <div className="page-controls"><span>{librarySummary.total_count ? `Page ${page} of ${librarySummary.page_count} · ${librarySummary.total_count} results` : 'No results'}</span><div><button className="quiet-button" disabled={page <= 1} onClick={() => setPage(current => Math.max(1, current - 1))}>Previous</button><button className="quiet-button" disabled={page >= librarySummary.page_count} onClick={() => setPage(current => Math.min(librarySummary.page_count, current + 1))}>Next</button></div></div>
       </>}
 
@@ -674,10 +764,21 @@ export default function App() {
               <img className="chat-empty-logo" src="/icons/mindvault.svg" alt="" width="180" height="180" />
               <p>Try a question, and MindVault will show which screenshots support the answer.</p>
             </div>
-          ) : messages.map((message, index) => <article className={`message ${message.role}`} key={`${index}-${message.role}`}><div className="message-content"><div className="message-speaker">{message.role === 'user' ? <><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.6-4 3.1-6 7.5-6s6.9 2 7.5 6"/></svg><span>You</span></> : <><img src="/icons/mindvault-32.png" alt=""/><span>MindVault</span></>}</div><p className="message-text">{message.text}</p>{message.sources?.length > 0 && <div className="citation-list">{message.sources.map((source, i) => <ScreenshotCitation key={source.id} source={source} index={i} />)}</div>}</div></article>)}{busy && <div className="thinking">Searching your saved screenshots…</div>}</div><form className="chat-compose" onSubmit={ask}><input value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about your saved screenshots…" /><button disabled={busy || !question.trim()} aria-label="Send question">↗</button></form></div>
+          ) : messages.map((message, index) => <article className={`message ${message.role}`} key={`${index}-${message.role}`}><div className="message-content"><div className="message-speaker">{message.role === 'user' ? <><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.6-4 3.1-6 7.5-6s6.9 2 7.5 6"/></svg><span>You</span></> : <><img src="/icons/mindvault-32.png" alt=""/><span>MindVault</span></>}</div><p className="message-text">{message.text}</p>
+            {message.search && <button type="button" className="quiet-button"
+              onClick={() => navigate('library', null, message.search.query)}>
+              {message.search.count === 1 ? 'View in My library' : `View all ${message.search.count} in My library`} →
+            </button>}
+            {message.sources?.length > 0 && <div className="citation-list">{message.sources.map((source, i) => <ScreenshotCitation key={source.id} source={source} index={i} />)}</div>}</div></article>)}{busy && <div className="thinking">Searching your saved screenshots…</div>}</div><form className="chat-compose" onSubmit={ask}><input value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about your saved screenshots…" /><button disabled={busy || !question.trim()} aria-label="Send question">↗</button></form></div>
         </section>}
       {previewNode && <ScreenshotPreview id={previewNode.id} title={previewNode.title || previewNode.filename}
         caption={previewNode.filename} onClose={() => setPreviewId(null)} />}
+      {suggestionPreview && <ScreenshotPreview id={suggestionPreview.id} title={suggestionPreview.title}
+        goalId={suggestionPreview.goalId} caption="Original screenshot" onClose={() => {
+          if (suggestionPreview.goalId) setGoalVersion(v => v + 1)
+          if (view === 'analytics') setActivityVersion(v => v + 1)
+          setSuggestionPreview(null)
+        }} />}
       <footer>MindVault · A local learning prototype · AI suggestions are interpretations, not your beliefs</footer>
     </main>
   </div>

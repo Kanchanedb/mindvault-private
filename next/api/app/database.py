@@ -12,7 +12,9 @@ def connect():
 
 
 def initialize_database() -> None:
-    with connect() as connection:
+    # A fresh database doesn't have a vector type yet. The normal connection
+    # factory registers it, so bootstrap extensions on a plain connection.
+    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as connection:
         connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
         connection.execute("CREATE EXTENSION IF NOT EXISTS pg_pinecone")
         connection.execute("""
@@ -24,6 +26,7 @@ def initialize_database() -> None:
             )
         """)
         connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS goals_name_kind_idx ON goals (lower(name), kind)")
+        connection.execute("ALTER TABLE goals ADD COLUMN IF NOT EXISTS intent TEXT NOT NULL DEFAULT ''")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS screenshots (
                 id UUID PRIMARY KEY,
@@ -48,6 +51,67 @@ def initialize_database() -> None:
         """)
         connection.execute("ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS why_saved TEXT NOT NULL DEFAULT ''")
         connection.execute("ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS goal_id UUID REFERENCES goals(id) ON DELETE SET NULL")
+        connection.execute("ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS goal_linked_at TIMESTAMPTZ")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS goal_recommendations (
+                goal_id UUID NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+                screenshot_id UUID NOT NULL REFERENCES screenshots(id) ON DELETE CASCADE,
+                first_shown_at TIMESTAMPTZ,
+                last_shown_at TIMESTAMPTZ,
+                snoozed_until TIMESTAMPTZ,
+                rating TEXT CHECK (rating IN ('useful', 'off_topic')),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                PRIMARY KEY (goal_id, screenshot_id)
+            )
+        """)
+        # Existing goals, ratings and reminder dates must survive upgrades.
+        connection.execute("""
+            ALTER TABLE goal_recommendations
+                ADD COLUMN IF NOT EXISTS open_count INTEGER NOT NULL DEFAULT 0,
+                ADD COLUMN IF NOT EXISTS last_opened_at TIMESTAMPTZ,
+                ADD COLUMN IF NOT EXISTS applied_at TIMESTAMPTZ
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS screenshot_activity (
+                screenshot_id UUID PRIMARY KEY REFERENCES screenshots(id) ON DELETE CASCADE,
+                open_count INTEGER NOT NULL DEFAULT 0,
+                last_opened_at TIMESTAMPTZ,
+                applied_at TIMESTAMPTZ,
+                rating TEXT CHECK (rating IN ('useful', 'off_topic')),
+                snoozed_until TIMESTAMPTZ,
+                first_shown_at TIMESTAMPTZ,
+                last_shown_at TIMESTAMPTZ,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS daily_briefing_items (
+                briefing_date DATE NOT NULL,
+                position SMALLINT NOT NULL,
+                screenshot_id UUID NOT NULL REFERENCES screenshots(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                related_id UUID REFERENCES screenshots(id) ON DELETE SET NULL,
+                goal_id UUID REFERENCES goals(id) ON DELETE SET NULL,
+                PRIMARY KEY (briefing_date, position),
+                UNIQUE (briefing_date, screenshot_id)
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS learning_preferences (
+                singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+                remember_opens BOOLEAN NOT NULL DEFAULT TRUE
+            )
+        """)
+        connection.execute("INSERT INTO learning_preferences DEFAULT VALUES ON CONFLICT DO NOTHING")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS feedback_events (
+                id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                screenshot_id UUID NOT NULL REFERENCES screenshots(id) ON DELETE CASCADE,
+                goal_id UUID REFERENCES goals(id) ON DELETE CASCADE,
+                action TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            )
+        """)
         connection.execute("ALTER TABLE screenshots ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT ''")
         connection.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())")
         migration = connection.execute("SELECT 1 FROM schema_migrations WHERE version = 1").fetchone()

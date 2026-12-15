@@ -1,0 +1,145 @@
+.daily-briefing {
+  margin: 0 0 24px;
+  color: var(--ink);
+  font: 14px/1.5 var(--control-font);
+  overflow-wrap: anywhere;
+}
+.daily-briefing > summary, .briefing-heading, .briefing-actions,
+.daily-briefing > div, .briefing-history > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.daily-briefing > summary {
+  list-style: none;
+  min-height: 44px;
+  cursor: pointer;
+}
+.daily-briefing > summary::-webkit-details-marker { display: none; }
+.daily-briefing > summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: 0 6px;
+  border-right: 2px solid #51627c;
+  border-bottom: 2px solid #51627c;
+  transform: rotate(-45deg);
+}
+.daily-briefing[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
+.briefing-heading {
+  flex: 1;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+}
+.briefing-heading svg {
+  flex: none;
+  width: 25px;
+  height: 25px;
+  fill: none;
+  stroke: #ce5328;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.daily-briefing time { color: #4c5e78; font-size: 13px; }
+.briefing-picks {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 283px), 1fr));
+  gap: 12px;
+}
+.briefing-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 15px 14px 6px;
+  background: var(--paper);
+}
+.briefing-card h3 { margin: 0; font-size: 14px; line-height: 1.35; color: #17665d; }
+.briefing-goal h3 { color: #633ba2; }
+.briefing-connection h3 { color: #2a50b6; }
+.briefing-card p, .briefing-history p, .briefing-empty {
+  margin: 4px 0 8px;
+  color: #495b76;
+  font-size: 13px;
+}
+.daily-briefing button {
+  min-height: 44px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #294fae;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.daily-briefing button:disabled { cursor: progress; opacity: .55; }
+.daily-briefing :is(button, summary):focus-visible {
+  outline: 3px solid var(--control-primary);
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+.briefing-source { display: grid; grid-template-columns: 50px minmax(0,1fr); gap: 10px; margin: 4px 0 12px; }
+.briefing-source img {
+  height: 62px;
+  width: 50px;
+  object-fit: cover;
+  object-position: center top;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.briefing-quote, .briefing-card strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.briefing-quote { color: #384861; font-size: 13px; margin-top: 2px; }
+.briefing-card .briefing-companion {
+  background: #f1f5fc;
+  padding: 7px 10px;
+  margin-bottom: 12px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.briefing-companion .briefing-quote, .briefing-companion strong { -webkit-line-clamp: 1; }
+.briefing-actions {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 7px;
+}
+.briefing-actions button, .briefing-history button, .daily-briefing > div button {
+  color: #3d5276;
+  font-size: 13px;
+  font-weight: 600;
+}
+.briefing-actions button[aria-pressed="true"] { color: #126356; }
+.daily-briefing button:hover:not(:disabled), .daily-briefing summary:hover { text-decoration: underline; }
+.daily-briefing > div {
+  justify-content: space-between;
+  background: #e6eefb;
+  border-radius: 8px;
+  padding: 4px 12px;
+  color: #264579;
+}
+.daily-briefing > div[role="alert"] { color: #92372d; background: #fcece9; }
+.briefing-history { font-size: 13px; }
+.briefing-history summary { width: fit-content; padding: 12px 0; color: #415776; cursor: pointer; }
+.briefing-history > div { flex-wrap: wrap; border-top: 1px solid var(--line); gap: 0 12px; }
+.briefing-history .briefing-history-source { flex: 1 1 210px; color: #294fae; }
+@media (max-width: 700px) {
+  .daily-briefing { margin-bottom: 15px; }
+  .briefing-heading { font-size: 18px; gap: 6px; }
+  .briefing-picks { gap: 8px; }
+  .briefing-card { padding: 12px 12px 3px; }
+}
+@media (max-width: 365px) {
+  .daily-briefing time { display: none; }
+}
