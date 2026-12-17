@@ -400,6 +400,23 @@
 
 </details>
 
+<details>
+<summary><strong>28 · Evaluate retrieval across the library</strong> · Repeat the same searches after expanding visual coverage.</summary>
+
+### 28 · Measure gains and regressions after a full rescan
+
+*Dec 17 · Evaluation · Verified*
+
+**Trigger** Four public illustrations could not show how visual ranking would behave with many competing screenshots.
+
+**Decision** Freeze 80 appearance queries, 79 saved-text queries and the query vectors. Refresh only visual descriptions and embeddings. Compare the intended original at first place and in the top five.
+
+**Trade-off** A competing visual match displaced one intended result from first to third. The same local model generated the appearance queries and descriptions with different prompts, so independent human queries remain an open check.
+
+**Evidence** The [anonymized comparison](https://github.com/Kanchanedb/mindvault/blob/main/docs/evaluation-results.md#full-library-retrieval-check) shows 120 to 141 first-place hits and 148 to 157 top-five hits. All 80 original file hashes and nonvisual screenshot fields stayed unchanged.
+
+</details>
+
 ## Decisions still open
 
 <details>
