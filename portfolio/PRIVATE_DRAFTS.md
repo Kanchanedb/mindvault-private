@@ -50,3 +50,17 @@ Keep the owner-only folder and its hidden `.history.jsonl` together. The history
 The queue must remain ignored by Git. Do not stage it, publish it, send it to LinkedIn or invoke the finalized submission workflow. This helper has no publishing integration. File permissions and Git exclusions provide local safeguards. They do not encrypt these files.
 
 Run the isolated checks with `python3 -B -m unittest discover -s portfolio -p 'test_draft_queue.py'`.
+
+## Check a post and back up the queue
+
+Use the local `CONTENT-INDEX.md` beside the drafts to pair each proposed claim with code, a test, an observed result, a limitation and a short video idea. For a new post use the public case number, then verify the exact revision and all export links before sharing. Track the published URL and date only after publication. Keep raw sources and unapproved clips private.
+
+From this checkout, set `PROJECT` to the parent directory containing the two article sources and `mindvault/`. Choose a new absolute archive name outside any repository on a private volume. The archive is owner-readable and unencrypted. For off-device copies use an encrypted destination. The application database and personal screenshots are outside the backup scope.
+
+```sh
+python3 -B portfolio/editorial_backup.py create "$PROJECT" "$ARCHIVE"
+python3 -B portfolio/editorial_backup.py verify "$ARCHIVE"
+python3 -B portfolio/editorial_backup.py restore "$ARCHIVE" "$NEW_DIRECTORY"
+```
+
+Restore only trusted backups. The restore directory must be new. Compare recovered files before choosing any changes to the originals.

@@ -1,4 +1,4 @@
-"""Build the public MindVault archive from finalized records on main."""
+"""Build the private MindVault archive from finalized records on main."""
 import datetime as dt
 import json
 import re
@@ -24,7 +24,7 @@ def string(s):
 def link(x):
     require(isinstance(x, dict) and set(x) == {"label", "url"} and string(x["label"]) and string(x["url"]), "expected a labeled link")
     u = urlsplit(x["url"])
-    require(u.scheme == "https" and u.hostname and not u.username and not u.password, "only public HTTPS links are allowed")
+    require(u.scheme == "https" and u.hostname and not u.username and not u.password, "only credential-free HTTPS links are allowed")
 
 
 def validate(x, name):

@@ -1,0 +1,29 @@
+{
+  "id": "2026-w51-ask-scoring",
+  "week": "2026-W51",
+  "status": "final",
+  "title": "When a timeout passed an evaluation",
+  "objectives": ["Separate a legitimate refusal from an unavailable model."],
+  "shipped": ["The scorer requires the explicit no-evidence answer and an empty source list."],
+  "decisions": [{
+    "decision": "I separated a service error from a correct refusal in the evaluation.",
+    "tradeoff": "An exact check means updating the test when I intentionally change the wording."
+  }],
+  "reflection": {
+    "question": "Could my test pass when the model wasn't even available?",
+    "options": ["matching a few words in the reply", "requiring the exact no-evidence response and no sources"],
+    "why": "Both replies can come back without a citation.",
+    "howDecided": "I simulated a timeout and the old rule gave it credit.",
+    "designChange": "The timeout now fails the check and gets its own error label.",
+    "nextStep": "I want to repeat the exercise starting from images so I can see what OCR changes."
+  },
+  "documentation": [
+    {"label": "Public decision and test", "url": "https://github.com/Kanchanedb/mindvault/blob/c41fb42bb88f4324dad0b42e35667ecdcae68c74/docs/case-study.md#26"},
+    {"label": "Live Ask replay", "url": "https://github.com/Kanchanedb/mindvault/blob/c41fb42bb88f4324dad0b42e35667ecdcae68c74/next/api/eval/results-2026-12-17.json"}
+  ],
+  "demo": null,
+  "repository": {"label": "Public source", "url": "https://github.com/Kanchanedb/mindvault"},
+  "release": null,
+  "outcomes": ["On the stricter rerun, eight questions got supported answers and five had genuine refusals. There were no service errors."],
+  "lessons": ["These 13 questions used invented text. They tell me the checks worked on this example. They leave OCR quality and general accuracy open."]
+}

@@ -4,7 +4,8 @@
 
 - **Project title:** MindVault — Finding the next useful screenshot
 - **Path:** C, Build Your Own Vibe-Coded App
-- **Google Doc:** [Week 1 project documentation](https://docs.google.com/document/d/1dakzI5kyjUOe9IbaKtnPFmOyGZ4H78H5tYdhKcaf1Sc/edit)
+- [Week 1 handout](MindVault-Week-1.pdf) · Use this archived PDF for Week 1.
+- [Original Drive reference, currently titled Week 2 Project](https://docs.google.com/document/d/1dakzI5kyjUOe9IbaKtnPFmOyGZ4H78H5tYdhKcaf1Sc/edit)
 - **Video:** [58-second narrated walkthrough](https://drive.google.com/file/d/1dsi0vze377S_KRWiFgMRr6d8YsilThtI/view?usp=drivesdk). It uses synthetic narration and six demo screenshots created for this submission.
 - **Code:** [Kanchanedb/mindvault](https://github.com/Kanchanedb/mindvault)
 - **Submission form:** [The Gen Academy Week 1 form](https://forms.gle/eboNdqzE5MwtVYJW8)

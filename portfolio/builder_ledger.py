@@ -1,4 +1,4 @@
-"""Maintain private weekly review assets after the public archive has been saved."""
+"""Maintain private weekly review assets after the private archive has been saved."""
 import hashlib
 import json
 import os
@@ -33,7 +33,12 @@ def options_text(items):
 
 
 def source(r):
-    return SITE+"?submission="+quote(r["id"],safe="")+"#weekly"
+    # Never put a private submission ID, attachment or Drive URL into post text.
+    for link in r.get("documentation", []):
+        url = link["url"]
+        if re.fullmatch(r"https://github\.com/Kanchanedb/mindvault/blob/(?:main|[0-9a-f]{40})/docs/case-study\.md#[0-9]{2,}", url):
+            return url
+    return SITE+"#weekly"
 
 
 def compose(week, records):
@@ -66,7 +71,7 @@ def markdown(week, records):
     for r in sorted(records,key=lambda r:(r["publishedAt"],r["id"])):
         f=r.get("reflection",{})
         pairs=r.get("decisions",[])
-        content+=["### "+r["title"],"[Weekly submission]("+source(r)+") · [Source at finalization](https://github.com/"+REPO+"/blob/"+r["sourceCommit"]+"/portfolio/submissions/"+r["id"]+".json)"]
+        content+=["### "+r["title"],"[Public evidence]("+source(r)+") · [Source at finalization](https://github.com/"+REPO+"/blob/"+r["sourceCommit"]+"/portfolio/submissions/"+r["id"]+".json)"]
         fields=[("Question", [f.get("question")]),("Objectives",r.get("objectives",[])),("Options considered",f.get("options",[])),
                 ("Decisions and trade-offs",[d["decision"]+" — "+d["tradeoff"] for d in pairs]),
                 ("Why this option",[f.get("why")]),("How the decision was made",[f.get("howDecided")]),

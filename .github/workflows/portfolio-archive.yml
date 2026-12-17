@@ -1,4 +1,4 @@
-name: Publish finalized portfolio submissions
+name: Archive reviewed evidence privately
 on:
   push:
     branches: [main]
@@ -13,13 +13,16 @@ concurrency:
   cancel-in-progress: false
 jobs:
   archive:
+    if: github.repository == 'Kanchanedb/mindvault-private' && github.event.repository.private
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: main
           fetch-depth: 0
-      - name: Publish an append-only archive
+      - name: Verify private editing and backup tools
+        run: python3 -B -m unittest discover -s portfolio
+      - name: Update the private archive
         shell: bash
         run: |
           set -euo pipefail
