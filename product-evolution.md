@@ -1,6 +1,6 @@
 # How MindVault evolved
 
-**Last updated December 15, 2026.** “How long did that recipe say to simmer the rice? And did it work last time?”
+**Last updated December 17, 2026.** “How long did that recipe say to simmer the rice? And did it work last time?”
 
 ![A saved recipe becomes searchable by words and meaning. The cook links it to meal prep, checks the cited 15-minute simmer time, confirms the category, tries the recipe and records that the rice came out fluffy.](product-evolution.png)
 
@@ -351,6 +351,35 @@
 **Trade-off** Outcomes reflect the owner’s experience. They cannot establish which screenshot caused a result. Only an opted-in positive or negative result can adjust ranking for its goal or, without a goal, future briefings. Editing or reopening an action can withdraw that signal.
 
 **Evidence** The [database evaluation](next/api/eval/action_workflow.py) checks scheduled reviews, corrections, conflicting edits and feedback scope. [Analytics](next/api/app/analytics.py) counts each reviewed action once even if it has several sources. [The product evaluation](#product-evaluation) separates these checks from questions about everyday usefulness.
+
+</details>
+
+<details>
+<summary><strong>25–26 · Home and evaluation</strong> · A due review gets the first slot and a timeout gets its own verdict.</summary>
+
+### 25 · Show one item on Home
+
+*Dec 17 · Home · Implemented*
+
+**Trigger** Several ideas competed with a scheduled check-in on the first screen.
+
+**Decision** Show one item, place due reviews first and provide a count and a next control. Keep the current selection on refresh when it is still available.
+
+**Trade-off** A focused view hides other options until the owner advances. Whether it improves completion remains an open question.
+
+**Evidence** The [Home tests](next/web/tests/home.test.mjs) exercise a due review before two ideas, two ideas alone and a new library. Run `node --test tests/*.test.mjs` from next/web after installing its packages.
+
+### 26 · Reject a timeout in the Ask evaluation
+
+*Dec 17 · Evaluation · Verified*
+
+**Trigger** A loose match on words in an empty-source reply counted a simulated service failure as an appropriate refusal.
+
+**Decision** Require the explicit no-evidence reply with zero sources. Record service and verification failures separately.
+
+**Trade-off** Wording changes now require a conscious change to the evaluation. A small set of invented text cannot measure OCR or real-world accuracy.
+
+**Evidence** The [regression tests](next/api/tests/test_eval_ask.py) reject a timeout. The [public rerun](https://github.com/Kanchanedb/mindvault/blob/c41fb42bb88f4324dad0b42e35667ecdcae68c74/docs/evaluation-results.md) had eight supported answers, five genuine abstentions and no service failures.
 
 </details>
 

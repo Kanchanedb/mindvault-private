@@ -9,7 +9,7 @@ With Ollama running, use a dedicated database from next/api:
   docker stop mindvault-ask-eval
 
 Each answerable case checks both the direct answer and the excerpt on the expected
-source card. A negative case expects evidence-insufficient wording and no citations.
+source card. A negative case requires the app's exact no-evidence reply and no sources.
 """
 import os
 import re
@@ -129,37 +129,67 @@ def seed(db, documents):
             sys.exit("Unable to embed the fixture with local Ollama.")
 
 
+def score_response(response, expected_file, expected):
+    """Only the app's explicit no-evidence response can earn an abstention."""
+    from app.ask import NO_EVIDENCE
+
+    answer = response["answer"]
+    sources = response["sources"]
+    if answer.startswith("Local chat couldn't complete"):
+        return "service_error"
+    if answer.startswith("I couldn't verify") or "matching passage you can check" in answer:
+        return "verification_error"
+    if expected_file is None:
+        return "abstained" if answer == NO_EVIDENCE and sources == [] else "mismatch"
+    if len(sources) != 1 or sources[0]["original_name"] != expected_file:
+        return "mismatch"
+    source = sources[0]
+    citations = set(re.findall(r"\[(\d+)\]", answer))
+    if source["id"] != str(fixture_id(expected_file)) or citations != {str(source["citation_number"])}:
+        return "mismatch"
+    excerpt = normalized(source["excerpt"])
+    text = normalized(answer)
+    if not all(normalized(term) in text and normalized(term) in excerpt for term in expected):
+        return "mismatch"
+    if expected == RECIPES:
+        bullets = re.findall(r"^\s*(?:[•*-]|\d+[.)])\s+(.+)", answer, flags=re.M)
+        if bullets:
+            dishes = [[dish for dish in RECIPES if normalized(dish) in normalized(line)] for line in bullets]
+            if len(dishes) != len(RECIPES) or any(len(row) != 1 for row in dishes):
+                return "mismatch"
+    return "supported"
+
+
+def check_question(question, expected_file, expected):
+    from unittest.mock import patch
+    from app import main, services
+
+    # Production search can fall back to keywords. An unavailable embedding
+    # model must still fail a run intended to exercise hybrid retrieval.
+    embed = services.embed
+
+    def checked_embed(text):
+        result = embed(text)
+        if result is None:
+            raise RuntimeError("Query embedding failed. Check the local Ollama service.")
+        return result
+
+    with patch.object(services, "embed", checked_embed):
+        response = main.ask_mindvault(main.AskQuestion(question=question))
+    return score_response(response, expected_file, expected), response
+
+
 def run():
     db = open_fixture("mindvault_ask_eval", DOCUMENTS)
-    from app import main
     seed(db, DOCUMENTS)
     passed = 0
     for name, question, expected_file, expected in CASES:
-        response = main.ask_mindvault(main.AskQuestion(question=question))
-        answer = response["answer"]
-        sources = response["sources"]
-        filenames = {item["original_name"] for item in sources}
-        if expected_file:
-            combined_excerpt = normalized(" ".join(s["excerpt"] for s in sources))
-            normalized_answer = normalized(answer)
-            unverified = re.search(r"couldn.t verify|couldn.t complete|matching passage you can check", answer, re.I)
-            correct = not unverified and filenames == {expected_file} and all(
-                normalized(term) in normalized_answer and normalized(term) in combined_excerpt for term in expected
-            )
-            if expected == RECIPES:
-                # Every recipe bullet must name one of the actual dishes. A reply that
-                # appends an unrelated "recipe" or OCR navigation label fails the case.
-                bullets = re.findall(r"^\s*(?:[•*-]|\d+[.)])\s+(.+)", answer, flags=re.M)
-                if bullets:
-                    named = [[dish for dish in RECIPES if normalized(dish) in normalized(bullet)] for bullet in bullets]
-                    correct = correct and len(named) == len(RECIPES) and all(len(dishes) == 1 for dishes in named)
-        else:
-            correct = not sources and bool(re.search(
-                r"insufficient|enough|couldn.t|cannot|can.t|could not|unable|no (?:evidence|support|match)|"
-                r"doesn.t|does not|did not|didn.t", answer, re.I
-            ))
+        status, response = check_question(question, expected_file, expected)
+        correct = status in {"supported", "abstained"}
         passed += correct
-        print(f"{'PASS' if correct else 'FAIL'}  {name}\n  {answer}\n  Sources: {sorted(filenames)}", flush=True)
+        filenames = {item["original_name"] for item in response["sources"]}
+        print(f"{'PASS' if correct else 'FAIL'}  {name} ({status})\n  {response['answer']}\n"
+              f"  Sources: {sorted(filenames)}", flush=True)
     print(f"{passed}/{len(CASES)} cases passed.", flush=True)
     return passed == len(CASES)
 
