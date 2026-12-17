@@ -383,6 +383,23 @@
 
 </details>
 
+<details>
+<summary><strong>27 · Vision-assisted retrieval</strong> · Find a diagram by appearance, then check a fact against the original.</summary>
+
+### 27 · Find the image by appearance and cite saved evidence
+
+*Dec 17 · Search · Implemented*
+
+**Trigger** The previous visual analysis could suggest a category, yet a search for the arrows in a diagram could miss the original.
+
+**Decision** Add [visual retrieval](next/api/app/visual_retrieval.py) to Library and Ask. Match saved descriptions, topics, possible titles and a separate vector. Show possible images separately when no citation is available.
+
+**Trade-off** The model described a white square in each row of a chart that had only one. A generated clue can help locate an image and still be wrong about a detail.
+
+**Evidence** In the [public comparison](https://github.com/Kanchanedb/mindvault/blob/main/docs/evaluation-results.md#vision-assisted-retrieval), text search placed the target first 3 times in 12 searches, the first visual prompt 6 times and the revised prompt 10 times. The same four diagrams guided the revision. [Citation tests](next/api/tests/test_visual_retrieval.py) keep generated clues out of the answer.
+
+</details>
+
 ## Decisions still open
 
 <details>

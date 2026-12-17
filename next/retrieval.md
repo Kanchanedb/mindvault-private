@@ -54,12 +54,13 @@ On import, MindVault checks the file's SHA-256 hash. Uploading identical bytes r
 | Saved information | Keyword search | Semantic search | Other uses |
 |---|---|---|---|
 | Extracted or corrected screenshot text | Yes | Yes | Direct topic matches, shared terms, excerpts and citations |
+| Optional visual analysis | Separate search of description, topics and possible titles | Separate vector for description and topics | Category suggestions and locating originals. Excluded from factual evidence. |
 | Optional note | Yes | Appended to the text before embedding | Direct topic matches and separately labeled evidence about why you saved it |
 | Saved title, original filename, category and tags | Yes | Excluded from the screenshot embedding | Direct topic matches. Category also has an exact filter. |
 | Goal or project link | Excluded from keyword text | Excluded from the screenshot embedding | Exact membership, direct topic evidence and goal suggestions |
 | Review label, ratings and snoozes | Excluded | Excluded | Review labels guide editing. Ratings and snoozes influence recommendations and the daily briefing. |
 
-An **embedding** is a list of numbers representing the meaning of text. Local Ollama uses `nomic-embed-text` by default. It creates one 768-number vector per screenshot from the first 8,000 characters of the combined text and note. A long screenshot may leave little or no room for its note in the vector. Keyword search can still find words later in the stored text. The model compares text, so visual details that OCR missed may be absent from search.
+An **embedding** is a list of numbers representing the meaning of text. Local Ollama uses `nomic-embed-text` by default. It creates one 768-number vector per screenshot from the first 8,000 characters of the combined text and note. A long screenshot may leave little or no room for its note in the vector. Keyword search can still find words later in the stored text. Visual search compares generated words. A detail omitted by both readers may still be missing.
 
 Saving an edit refreshes the searchable fields and attempts to regenerate the vector. If the embedding model is unavailable during that save, the record can lose its previous vector. The original and stored text remain available. Use **Retry local semantic indexing** once the model is available again.
 
@@ -128,7 +129,7 @@ See [Category ideas](README.md#category-ideas) for the owner workflow. Discovery
 
 ### What local vision adds
 
-On selected images, [local vision](api/app/vision.py) generates a description, topical keywords and possible titles. The default local embedding model encodes the description and topics together. The matcher compares that vector with category profiles and other **visual descriptions**, independent of comparisons between OCR vectors. It checks words in the description and topics against category names and keywords. The list of possible titles is for display only. Names may still occur in the generated description.
+On selected images, [local vision](api/app/vision.py) generates a description, topical keywords and possible titles. The default local embedding model encodes the description and topics together. The matcher compares that vector with category profiles and other **visual descriptions**, independent of comparisons between OCR vectors. It checks words in the description and topics against category names and keywords. Possible titles are searchable in Library and Ask. The category matcher ignores that list. Names may still occur in the generated description.
 
 Visual evidence adds at most 0.38 to the ranking score. An image-only suggestion stays possible. A text match can become strong when any of the following holds.
 
@@ -170,7 +171,13 @@ After a rename or merge, [keyword search](api/app/services.py) includes former c
 combined score = 0.4 / (60 + keyword rank) + 0.6 / (60 + semantic rank)
 ```
 
-### Worked ranking example
+### How analyzed images join the ranking
+
+[Visual retrieval](api/app/visual_retrieval.py) searches saved descriptions, topics and possible titles. One-word queries require that word. Longer queries require two distinct matching stems covering at least half the search terms. A compatible separate vector can also qualify at cosine similarity 0.70 or above. Both paths reuse the query from the text search. No new image scan runs during search.
+
+Each qualifying image adds one contribution of `weight / (60 + visual rank)`. The weight is 0.5 for a single partial signal, 0.7 for full word coverage and 0.8 when both words and similarity qualify. The API merges by original ID and gives all-term text matches first priority whenever visual hits are present. Without a visual hit, the text ranking stays unchanged. Topic search, Map and recommendations retain their own rules.
+
+### Worked ranking example without visual matches
 
 Suppose screenshot A matches all the query words. The semantic cutoff becomes 0.52. The ranks and scores below are illustrative.
 
@@ -187,7 +194,7 @@ B receives both contributions. A keeps only its keyword score. C outranks A beca
 
 **How many candidates?** Each search method requests up to `max(2 × requested results, 10)` items before merging. List requests enough results for the full library, then filters and pages them. Factual Ask requests five, so each method can supply ten candidates before the merge selects up to five screenshots.
 
-**Reading the meter.** The hybrid card can keep its keyword label even when both methods contributed. The current meter reads `match_score`, which can contain the small fusion score or be absent on keyword-only rows. Its bar can understate a semantic match. For ranking, inspect `fusion_score`. For the actual vector comparison, inspect `semantic_score` when present. Topic cards display their own similarity values separately.
+**Reading the meter.** The text indicator uses the keyword or semantic score, independently of the combined rank. An exact match fills the bar. Visual clues appear under **Visual match** with the matching method. A visual-only result has no text meter.
 
 ## How topic discovery works
 
@@ -292,6 +299,7 @@ Ask checks for a whole-library overview first, then a request to browse screensh
 |---|---|
 | “What themes appear across my library?” | Read the topic map, report indexing coverage, rank groups by distinct originals and show up to three with two evidence excerpts each. Local chat can explain each pair. If that explanation fails verification, use the map summary. |
 | “Show me all screenshots related to FDE” | Run the same unfiltered List search for `FDE`. Return the count and a button to open all matches when available. A connection does not become a citation. |
+| “Show me the architecture diagram with three interconnected services” | Open a Library search for the diagram. Look for **Visual match** to see how the saved image analysis contributed. |
 | “What recipes did I save?” | Run hybrid search. Return list entries traceable to the retrieved passages. The five-screenshot retrieval limit can leave out other saved recipes. |
 | “How long should I cook the dal?” | Run hybrid search, locate supporting statements and check the answer against the subject and value in context. |
 | “Why did I save this recipe?” | Only a saved note can supply the reason. Naming a specific screenshot helps MindVault identify a unique note. |
@@ -300,7 +308,7 @@ The app recognizes these requests through wording patterns. For a broad inventor
 
 ### From candidate to citation
 
-1. Hybrid search returns at most five screenshots. A screenshot's rank alone cannot establish an answer.
+1. Hybrid search returns at most five screenshots. A screenshot's rank alone cannot establish an answer. Ask excludes generated descriptions, topics and possible titles from the prompt and citations. If no passage is cited, up to three matching images can appear separately for inspection.
 2. Keep OCR up to 1,800 characters together. For longer text, choose up to three passages of at most 600 characters each. Prefer distinctive question terms and nearby context. With no word overlap, sample across the text. These passages are selected at question time.
 3. Keep notes and linked goals separately labeled. The local chat model proposes answer text. The app checks that each phrase exists in a saved statement, allowing differences such as line wrapping.
 4. Lists use the matched quotations. Specific facts undergo a further support check. For values such as dates, quantities and times, this can include subject, unit and event checks followed by a separate read of the evidence.

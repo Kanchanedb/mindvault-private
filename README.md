@@ -2,7 +2,7 @@
 
 MindVault helps you find a screenshot, check an answer against the original, and put the idea to use. Save a plan with its sources and come back later to record what happened. Your library stays on your Mac.
 
-OCR extracts editable text on import. [Optional local vision](next/README.md#local-vision) reads the image itself and proposes a description, topics and possible titles. Visual clues help organize the library. A saved category can help retrieve a screenshot. For factual answers, Ask checks screenshot text, notes and linked goals or projects. [See what reaches the answer](next/api/tests/test_vision_evidence.py).
+OCR extracts editable text on import. [Optional local vision](next/README.md#local-vision) reads the image itself and proposes a description, topics and possible titles. Library and Ask can now [find a screenshot by appearance](next/retrieval.md#how-hybrid-search-ranks-results). Try “architecture diagram with three interconnected services” after analyzing an image. Visual matches are labeled separately. For factual answers, Ask checks screenshot text, notes and linked goals or projects. [See what reaches the answer](next/api/tests/test_visual_retrieval.py).
 
 ## Project status
 

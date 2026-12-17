@@ -40,6 +40,7 @@ flowchart TD
     E --> N["Category profiles, matching and review"]
     E -->|Selected images only| O["Local Qwen3-VL description and topics"]
     O -->|Separate visual context| N
+    O -->|Saved clues and a separate vector for retrieval| F
     N -->|Category profile embedding| K
     N -->|Labels, examples and decisions| L
     F --> K
@@ -56,7 +57,7 @@ flowchart TD
 ## From saving to using an idea
 
 1. **Capture.** The API accepts selected images or a ZIP, checks file limits and hashes, stores originals on the Mac and saves local OCR. Local Ollama can embed the extracted text plus the optional note. Missing embeddings leave text search and the original available.
-2. **Retrieve.** [My library](web/src/App.jsx) separates exact filters from search. Ordinary queries combine keyword and semantic ranks. Recognized topics use [topic discovery](api/app/topic_search.py) across the library, including unassigned screenshots. [Map groups](api/app/topics.py) compare stored vectors and identify repeated captures.
+2. **Retrieve.** [My library](web/src/App.jsx) separates exact filters from search. Ordinary queries combine keyword and semantic ranks with [visual matches](api/app/visual_retrieval.py) for analyzed images. Recognized topics use [topic discovery](api/app/topic_search.py) across the library, including unassigned screenshots. [Map groups](api/app/topics.py) compare stored vectors and identify repeated captures.
 3. **Ask.** The chat route distinguishes browsing requests, whole-library themes and factual questions. [Ask](api/app/ask.py) selects source passages for factual answers. [Grounding](api/app/grounding.py) and [verification](api/app/fact_verifier.py) check saved evidence. The UI filters citations to the numbers used in the response. [Themes](api/app/theme_answer.py) draw from recurring groups.
 4. **Recommend.** [Goal suggestions](api/app/recommendations.py) rank eligible items using goal context, timing and similar feedback. [All related](web/src/GoalSuggestions.jsx) retains discoverable matches even when the owner snoozes or rejects a suggestion. A rating never moves an original between goals.
 5. **Resurface.** The [daily briefing](api/app/briefing.py) selects from local OCR and existing vectors. It can work without an active model, annotations or goals. The Mac serializes simultaneous first visits with a PostgreSQL transaction lock. The first eligible selection is shared for the day. Later loads rebuild the cards from current originals and feedback. Previous days’ picks expire on the next load.
@@ -131,7 +132,7 @@ The signed-in page refreshes counts from `/api/analytics` every 15 seconds while
 
 [Visual analysis](api/app/vision.py) checks that the configured Ollama endpoint is loopback and the installed Qwen3-VL model supports local image input. The client disables proxies and redirects. On macOS it uses a temporary preview with a 1536-pixel maximum edge. The model gets the image and extraction instructions without category names or prior answers. Plain text from the image remains untrusted. The API validates the structured response before storing it. No inference runs inside a database transaction.
 
-For an opted-in batch, the browser uploads files first, then requests visual analysis in sequence for each new ID. Closing the tab can interrupt the visual pass. Opening the editor only fetches existing context. A user can retry or remove the context for an individual image. If analysis fails, the image, OCR and existing context remain available. These fields never enter the OCR text, search embedding, goal or chat evidence. See [visual ranking rules](retrieval.md#what-local-vision-adds).
+For an opted-in batch, the browser uploads files first, then requests visual analysis in sequence for each new ID. Closing the tab can interrupt the visual pass. Opening the editor only fetches existing context. A user can retry or remove the context for an individual image. If analysis fails, the image, OCR and existing context remain available. Search checks descriptions, topics and possible titles plus a separate description embedding. The OCR and note embedding stays independent. Ask removes generated fields before choosing evidence. When no citation is available it can offer up to three possible images for inspection. See [visual ranking rules](retrieval.md#what-local-vision-adds).
 
 ## What persists
 
@@ -139,7 +140,7 @@ For an opted-in batch, the browser uploads files first, then requests visual ana
 
 | Record | Contents and scope |
 |---|---|
-| `screenshots`, `goals` | Original file reference, text, note, embedding, category, review state, optional goal or project link, link date and the goal’s optional focus |
+| `screenshots`, `goals` | Original file reference, text, note, text embedding, optional visual context and visual embedding, category, review state, optional goal or project link, link date and the goal’s optional focus |
 | `categories` | Permanent ID, name, origin, aliases, archive date, optional merge destination, description, keywords, optional local profile vector and automatic filing start time. A null start time disables automatic filing. |
 | `category_merge_undo` | One snapshot of category metadata, assignment IDs and review states, feedback and the post-merge fingerprint. Excludes originals, OCR, notes and embeddings. |
 | `screenshots.visual_context`, `screenshots.visual_embedding` | Removable JSON description, topics, possible titles and model tag, with a separate optional vector for categorization. |
