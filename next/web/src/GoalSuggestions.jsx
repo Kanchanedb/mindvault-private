@@ -284,7 +284,8 @@ function GoalFeed({ api, goal, librarySize, onLinked, onOpen, onActivity, refres
   </>
 }
 
-export default function GoalSuggestions({ goals, ...props }) {
+export default function GoalSuggestions({ goals, onCreateGoal, ...props }) {
+  const [hasOpened, setHasOpened] = useState(false)
   const [selection, setSelection] = useState(() => {
     try {
       return localStorage.getItem(selectionKey) || ''
@@ -303,21 +304,34 @@ export default function GoalSuggestions({ goals, ...props }) {
     }
   }
 
-  return <section className="goal-suggestions" aria-labelledby="goal-heading">
-    <div className="goal-heading">
-      <img src="/icons/mindvault.svg" width="72" height="72" alt="" />
-      <div>
-        <h2 id="goal-heading">For your goal</h2>
-        {!goal && <p>Find useful screenshots for what you’re working on.</p>}
+  return <details className="home-disclosure goal-suggestions" onToggle={event => {
+    // Wait for the first expansion, then keep any focus draft intact when folded.
+    if (event.currentTarget.open) setHasOpened(true)
+  }}>
+    <summary>
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <g fill="none" stroke="#86abea">
+          <circle cx="20" cy="20" r="19" />
+          <circle cx="20" cy="20" r="15" />
+        </g>
+        <circle cx="20" cy="20" r="11" fill="#3159c9" />
+        <circle cx="35" cy="8" r="1.7" fill="#ff883e" />
+        <path d="M20 13v14m-7-7h14m-12-5 10 10m0-10L15 25" stroke="#ff9954" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+      For your goal
+    </summary>
+    <div className="goal-panel">
+      <div className="goal-heading">
+        <p>Find useful screenshots for what you’re working on.</p>
+        {goals.length ? <select aria-label="Choose a goal or project for suggestions" value={goal?.id || ''}
+          onChange={event => select(event.target.value)}>
+          <option value="">Choose a goal or project</option>
+          {goals.map(item => <option key={item.id} value={item.id}>
+            {item.kind === 'goal' ? 'Goal' : 'Project'} · {item.name}
+          </option>)}
+        </select> : <button type="button" className="quiet-button" onClick={onCreateGoal}>Create a goal</button>}
       </div>
-      <select aria-label="Choose a goal or project for suggestions" value={goal?.id || ''}
-        onChange={event => select(event.target.value)}>
-        <option value="">Choose a goal or project</option>
-        {goals.map(item => <option key={item.id} value={item.id}>
-          {item.kind === 'goal' ? 'Goal' : 'Project'} · {item.name}
-        </option>)}
-      </select>
+      {hasOpened && goal && <GoalFeed key={goal.id} goal={goal} {...props} />}
     </div>
-    {goal && <GoalFeed key={goal.id} goal={goal} {...props} />}
-  </section>
+  </details>
 }

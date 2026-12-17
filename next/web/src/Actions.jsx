@@ -303,7 +303,13 @@ function OutcomeForm({ item, close, saving, setSaving }) {
   </form>
 }
 
-function ActionControls({ item, compact }) {
+export function RecordOutcome({ item, className, disabled }) {
+  const { open } = useContext(Workflow)
+  return <button type="button" className={className} disabled={disabled}
+    onClick={() => open({ item, review: true })}>{item.outcome ? 'Edit outcome' : 'Record outcome'}</button>
+}
+
+export function ActionControls({ item, compact, onBusyChange }) {
   const { api, saved, open, onView } = useContext(Workflow)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -312,6 +318,7 @@ function ActionControls({ item, compact }) {
     if (action === 'delete' && !window.confirm('Permanently delete this action and its outcome? Your screenshots stay in My library.')) return
     if (action === 'reopen' && item.outcome && !window.confirm('Reopen this action? This clears the recorded result and its effect on suggestions.')) return
     setBusy(true)
+    onBusyChange?.(true)
     setError('')
     const base = '/api/actions/' + item.id
     try {
@@ -319,18 +326,18 @@ function ActionControls({ item, compact }) {
       else await api(base + '/state', send('POST', { action, version: item.version }))
       saved(message)
     } catch (err) { setError(err.message) }
-    finally { setBusy(false) }
+    finally { setBusy(false); onBusyChange?.(false) }
   }
 
   return <>
     <div className="action-row">
       {item.status === 'open' && <button className="primary-button" disabled={busy}
         onClick={() => change('done', 'Done. Record the outcome when you know the result.')}>Mark done</button>}
-      {item.status !== 'cancelled' && <button className={item.status === 'pending_review' ? 'primary-button' : 'quiet-button'}
-        disabled={busy} onClick={() => open({ item, review: true })}>{item.outcome ? 'Edit outcome' : 'Record outcome'}</button>}
+      {!compact && item.status !== 'cancelled' && <RecordOutcome item={item} disabled={busy}
+        className={item.status === 'pending_review' ? 'primary-button' : 'quiet-button'} />}
       {item.due && <button className="plain-button" disabled={busy}
         onClick={() => change('remind_later', 'Review moved to next week.')}>Remind in 7 days</button>}
-      {compact ? <button className="link-button" onClick={onView}>All actions →</button> : <>
+      {compact ? <button className="link-button" disabled={busy} onClick={onView}>All actions →</button> : <>
         {active && <button className="plain-button" disabled={busy} onClick={() => open({ item })}>Edit</button>}
         {item.status === 'open' ? <button className="plain-button" disabled={busy}
           onClick={() => change('cancel', 'Action cancelled. You can reopen it in Actions.')}>Cancel action</button>
@@ -341,18 +348,6 @@ function ActionControls({ item, compact }) {
     </div>
     {error && <p role="alert">{error}</p>}
   </>
-}
-
-export function DueActions({ items }) {
-  if (!items?.length) return null
-  return <section className="action-due" aria-label="Due for review">
-    <h3>Due for review</h3>
-    {items.map(item => <article key={item.id}>
-      <div><small>{item.status === 'open' ? 'Check progress' : 'How did it go?'} · {shortDate(item.review_on)}</small>
-        <strong>{item.title}</strong></div>
-      <ActionControls item={item} compact />
-    </article>)}
-  </section>
 }
 
 function ActionCard({ item }) {

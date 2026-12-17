@@ -142,12 +142,13 @@ function Breakdown({ goals, categories, total, onBrowse }) {
   const focused = goals?.filter(goal => goal.has_focus).length
   const goalCount = goals?.filter(goal => goal.kind === 'goal').length
   const projectCount = goals?.filter(goal => goal.kind === 'project').length
+  const categoryCount = categories?.filter(category => category.name !== 'Unsorted').length
   return <section className="analytics-panel">
     <h2>{byGoal ? 'Goals and projects' : 'Categories'}</h2>
     {entries.length > 0 ? <>
       <p>{byGoal
         ? `${goalCount} ${goalCount === 1 ? 'goal' : 'goals'} · ${projectCount} ${projectCount === 1 ? 'project' : 'projects'} · ${focused} with a focus`
-        : 'Select a category to see its screenshots.'}</p>
+        : `${categoryCount} ${categoryCount === 1 ? 'category' : 'categories'} in use. Select a category to see its screenshots.`}</p>
       <ul className="analytics-list">
         {entries.map(entry => <li key={entry.id || entry.name}>
           <button type="button" className={entry.kind || 'category'}

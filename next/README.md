@@ -140,15 +140,17 @@ For posters, charts and other images with little readable text, install [Qwen3-V
 
 ## Today’s briefing
 
-Open **Home** to see up to three picks for the Mac’s calendar day. **Worth revisiting** can bring back something idle for a week. **For a goal** looks for a match to a goal, focus or linked example. **Possible connection** shows two related originals to compare. A library without goals can still get reminders and connections. A new library can have an empty briefing.
+On **Home**, **Add screenshots** opens the capture dialog. **Today** shows one scheduled check-in or saved idea at a time. When there are more, select the count and arrow to see the next one. Only a pick you actually see counts as shown. Find your newest saves in **My library**, the category count in **Analytics** and **Sign out** at the bottom of Home.
 
-Tap a title or image to inspect the original. **Useful** helps future picks. **Off topic** and **Applied** retire that screenshot from the briefing until undone. **Snooze 7 days** pauses it. These actions apply to the main screenshot of a pair. Use **Undo** or **Briefing feedback and snoozes** to reverse a choice.
+The Mac selects up to three ideas each day. **Worth revisiting** can bring back something idle for a week. **For a goal** looks for a match to a goal, focus or linked example. **Possible connection** shows two related originals to compare. A library without goals can still get reminders and connections. A new library can have an empty briefing.
+
+Tap the excerpt or thumbnail to inspect the original. Open **•••** for the full excerpt, feedback and snooze history. **Useful** helps future picks. **Off topic** and **Applied** retire that screenshot from the briefing until undone. **Snooze 7 days** pauses it. These actions apply to the main screenshot of a pair. Use **Undo** or **Briefing feedback and snoozes** to reverse a choice.
 
 The Mac picks the cards when you visit Home. Returning that day reuses the picks, including from Safari on the same Wi-Fi. An open page checks again at midnight or when you return to the tab. Delivery is in the app only. [See how the briefing works](retrieval.md#how-the-daily-briefing-works).
 
 ## Finding suggestions for a goal
 
-On **Home → For your goal**, choose an existing goal or project. Your browser remembers the selection. Open a screenshot to check the original. A linked source under a result opens the screenshot that explains the match.
+On **Home**, expand **For your goal** and choose a goal or project. The section starts closed each visit. Your browser remembers the selection. Open a screenshot to check the original. A linked source under a result opens the screenshot that explains the match.
 
 **All related** checks the full library and lists every qualifying match, including repeated captures, screenshots filed elsewhere and items without notes or links. **How these matches were found** shows the counts and local similarity rules. Browsing starts no reminder timers and makes no changes to your links.
 
@@ -190,8 +192,8 @@ For a quick record that you used a screenshot, choose **Mark applied** on a goal
 
 **Review and record the outcome.**
 
-1. On **Home → Today’s briefing → Due for review**, the three oldest due actions appear first. **Actions → Due** shows all of them. Choose **Remind in 7 days** to postpone a check-in. Reviews use the Mac’s calendar and appear in the app when the Mac is reachable.
-2. Choose **Mark done** when you have tried the idea and are waiting for the result. It moves to **Awaiting review**. If you already know the result, go straight to **Record outcome**.
+1. On **Home**, **Check-in due** shows the oldest scheduled review first. The count and arrow let you browse up to three due actions before the saved ideas. **Actions → Due** shows all of them. Choose **••• → Remind in 7 days** to postpone a check-in. Reviews use the Mac’s calendar and appear in the app when the Mac is reachable.
+2. Choose **••• → Mark done** when you have tried the idea and are waiting for the result. It moves to **Awaiting review**. If you already know the result, go straight to **Record outcome**.
 3. Choose **Worked**, **Partially worked** or **Didn’t work**, optionally describe what happened, then choose **Save outcome**. This completes the action. **Edit outcome** corrects the existing result. Check **Analytics → Knowledge impact** to see the updated counts.
 
 **Change a plan.** In **Actions**, search by title, details, source, answer or outcome. Filter by goal, project or status. Use **Edit** to revise the plan or date. **Cancel action** stops an open plan. **Reopen** gives it another week. Reopening a completed action clears its previous result after confirmation. To keep both attempts, create another action instead.
@@ -216,7 +218,7 @@ Open **Analytics** from the sidebar or the bottom navigation. The report covers 
 
 ## Exploring topics and the library map
 
-**Home → Topics worth revisiting** starts with the top five groups of related screenshots. Choose **Show all … topics** to see the remaining groups with distinct examples. Select the section heading to collapse or expand the whole list. Your browser remembers that choice the next time you open Home. Expand an individual topic to see all its distinct examples. **Versions** opens other captures of the same material. Repeated captures count toward the screenshot total but occupy one highlight. **Save topic** records your choice on the Mac. **Dismiss** removes that suggestion from Home. Both remain available in the map.
+**Home → Other topics** starts closed. Expand it to see the top five groups of related screenshots. Choose **Show all … topics** to see the remaining groups with distinct examples. Expand an individual topic to see all its distinct examples. **Versions** opens other captures of the same material. Repeated captures count toward the screenshot total but occupy one highlight. **Save topic** records your choice on the Mac. **Dismiss** removes that suggestion from Home. Both remain available in the map.
 
 **My library → Map** includes screenshots across the entire library. Select a topic to focus its group or choose a screenshot to see its excerpt and up to five closest matches. Select **Open original screenshot** to inspect the evidence. Use **List** for search, category and goal filters, editing, and sorting.
 

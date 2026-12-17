@@ -1,17 +1,17 @@
-.action-page, .action-dialog, .action-toast, .action-due {
+.action-page, .action-dialog, .action-toast {
   color: var(--ink);
   font: 14px/1.5 var(--control-font);
   overflow-wrap: anywhere;
 }
 .action-row, .action-labels, .action-tabs, .action-sources, .action-toolbar, .action-fields,
-.action-dialog-head, .action-form-footer, .action-toast, .action-due article {
+.action-dialog-head, .action-form-footer, .action-toast {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 .action-page { max-width: 1080px; margin: 0 auto; }
-.action-toolbar, .action-dialog-head, .action-due article { justify-content: space-between; }
+.action-toolbar, .action-dialog-head { justify-content: space-between; }
 .action-toolbar p { color: var(--control-ink); margin: 0; }
 .action-page .action-fields { margin: 20px 0 12px; }
 .action-fields > :not(button) { flex: 1 1 190px; min-width: 0; }
@@ -48,39 +48,31 @@
 .action-types button { border-color: var(--control-border); padding-inline: 4px; }
 .action-tabs span { opacity: .85; margin-left: 4px; }
 .action-tabs button:hover, .action-types button:hover, .action-sources button:hover { background: #eef3ff; }
-.action-tabs [aria-pressed=true], .action-types [aria-pressed=true], .use-idea.quiet-button,
-.daily-briefing .briefing-actions .use-idea {
+.action-tabs [aria-pressed=true], .action-types [aria-pressed=true], .use-idea.quiet-button {
   border: 1px solid #bdcffd;
   background: #eaf0ff;
   color: #2349ab;
 }
-:is(.action-page, .action-dialog, .action-row, .action-due) button { min-height: 44px; white-space: normal; }
+:is(.action-page, .action-dialog, .action-row) button { min-height: 44px; white-space: normal; }
 .action-row .action-delete { color: var(--control-danger-hover); margin-left: auto; }
 .message .use-idea { margin-top: 10px; }
-.daily-briefing .briefing-actions .use-idea { padding: 6px 12px; border-radius: 9px; }
-.action-card, .action-due {
+.action-card {
   margin-top: 16px;
   padding: 20px 24px;
   border: 1px solid var(--line);
   background: var(--paper);
   border-radius: 16px;
 }
-.action-card h3, .action-due h3 { margin: 10px 0 4px; font-size: 19px; letter-spacing: -.025em; }
+.action-card h3 { margin: 10px 0 4px; font-size: 19px; letter-spacing: -.025em; }
 .action-content, .action-dialog p, .action-result p, .action-answer p {
   margin: 5px 0 12px; white-space: pre-wrap; color: #3e506a; line-height: 1.65;
 }
-.action-card small, .action-body small, .action-due small { font-size: 13px; color: #536580; display: block; }
+.action-card small, .action-body small { font-size: 13px; color: #536580; display: block; }
 .action-labels span { border-radius: 8px; background: #f1f4f8; color: #3c4d68; font-size: 12px; font-weight: 600; padding: 4px 9px; }
 .action-labels .stage-completed, .action-result { background: #e7f6ef; color: #155846; }
 .action-labels .stage-pending_review, .action-labels .is-due, .action-result.outcome-partial { background: #fff2d9; color: #75451a; }
 .action-labels .stage-open { background: #e7eeff; color: #234aab; }
 .action-labels .action-goal { background: #f2edff; color: #5f3c95; }
-.action-due { border-color: #bed2fa; margin: 6px 0 14px; padding-block: 14px; }
-.action-due h3 { margin: 0; font-size: 17px; }
-.action-due article { padding-top: 10px; }
-.action-due article + article { margin-top: 10px; border-top: 1px solid var(--line); }
-.daily-briefing .action-due .action-row button { padding: 8px; font-weight: 600; font-size: 13px; color: #2647aa; }
-.daily-briefing .action-due .primary-button { background: #eaf0ff; }
 .action-sources { margin: 10px 0; }
 .action-sources button {
   background: #f4f7fc; color: #2647aa; border: 1px solid var(--line);
@@ -147,7 +139,7 @@ body:has(.action-dialog[open]) { overflow: hidden; }
 .action-picker .action-row { justify-content: space-between; }
 .action-form-footer { justify-content: flex-end; border-top: 1px solid var(--line); bottom: 0; }
 .action-form-footer p { flex-basis: 100%; margin: 0; }
-:is(.action-page, .action-dialog, .action-due) [role=alert] { color: var(--control-danger-hover); }
+:is(.action-page, .action-dialog) [role=alert] { color: var(--control-danger-hover); }
 .action-toast {
   position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 30;
   width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 8px 16px;
@@ -170,7 +162,7 @@ body:has(.action-dialog[open]) { overflow: hidden; }
 .impact-line { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 13px; }
 @media (max-width: 700px) {
   .action-toolbar { gap: 14px; }
-  .action-body, .action-card, .action-dialog-head, .action-form-footer, .action-due { padding: 12px 14px; }
+  .action-body, .action-card, .action-dialog-head, .action-form-footer { padding: 12px 14px; }
   .action-toast { bottom: calc(86px + env(safe-area-inset-bottom)); font-size: 13px; gap: 2px; padding: 6px 10px; }
   .action-toast span { flex-basis: 112px; }
   .action-fields :is(input, select), .action-body :is(input:not([type=checkbox]), textarea), .impact-breakdown select { font-size: 16px; }

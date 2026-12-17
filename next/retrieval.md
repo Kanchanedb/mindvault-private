@@ -258,7 +258,7 @@ For example, a candidate near a Useful example at 0.82 and an Off topic example 
 
 ## How the daily briefing works
 
-**Due for review** uses the [action schedule](README.md#apply-and-track). Each Home refresh checks for open or awaiting-review actions dated today or earlier. The oldest three appear first. These reminders have their own space above the screenshot picks. OCR, similarity, prior opens, Applied marks and screenshot snoozes have no effect on a scheduled review. The **Due** filter in Actions shows the full list.
+**Check-in due** uses the [action schedule](README.md#apply-and-track). Each Home refresh checks for open or awaiting-review actions dated today or earlier. Home shows one item at a time, with the three oldest due actions ahead of the screenshot picks. OCR, similarity, prior opens, Applied marks and screenshot snoozes have no effect on a scheduled review. The **Due** filter in Actions shows the full list.
 
 Home uses saved text and vectors, with no new model request. The Mac’s calendar sets the day. On the first visit with eligible items, the API records up to one pick of each kind in order. At least four OCR words and two useful terms are required. Notes, reviews and goal links are optional.
 
@@ -282,7 +282,7 @@ The map uses stored screenshot vectors and starts at **0.62** similarity. A scre
 
 The map groups repeat captures when vector similarity reaches **0.84** and at least 68% of adjacent word pairs overlap by the Dice measure, with at least eight distinct pairs on each side. It merges groups only when at least half the cross-group pairs have links and one member connects to all the others. A single weak connection between two groups generally cannot merge them.
 
-**Topics worth revisiting** ranks groups by how closely their members connect, with a small bonus for more distinct originals. It starts with five groups that have distinct examples and have not been dismissed. **Show all … topics** reveals the rest of those eligible groups. Expand a group for all its originals and open **Versions** for repeat captures. Dismissing a Home topic leaves its screenshots available to the map, search and theme questions.
+**Other topics** ranks groups by how closely their members connect, with a small bonus for more distinct originals. Expand the section to see up to five groups that have distinct examples and have not been dismissed. **Show all … topics** reveals the rest of those eligible groups. Expand a group for all its originals and open **Versions** for repeat captures. Dismissing a Home topic leaves its screenshots available to the map, search and theme questions.
 
 ## How Ask chooses evidence
 

@@ -395,7 +395,6 @@ export default function App() {
   const total = librarySummary.library_total_count
   const discovery = useCategoryIdeas(api,
     authState === 'signed-in' && ['library', 'categories'].includes(view) ? view : null, total, categoryScan)
-  const categoryCount = librarySummary.category_count
   const visibleAssets = assets
   const selectedGoal = goals.find(item => item.id === selectedGoalId)
 
@@ -738,6 +737,7 @@ export default function App() {
   if (authState !== 'signed-in') return <SignIn configured={authState !== 'not-configured'} onLogin={login} />
 
   const activeSection = ['map', 'categories'].includes(view) ? 'library' : view
+  const home = view === 'home'
   return <ActionProvider api={api} goals={goals} onOpen={openSource}
     onView={() => { navigate('actions'); window.scrollTo(0, 0) }}
     onChanged={() => {
@@ -745,7 +745,7 @@ export default function App() {
       setGoalVersion(v => v + 1)
       setActivityVersion(v => v + 1)
     }}>
-    <div className="app-shell">
+    <div className={home ? 'app-shell home-view' : 'app-shell'}>
     <aside className="sidebar">
       <a className="brand" href="#home" onClick={() => navigate('home')}><img className="brand-symbol" src="/icons/mindvault-512.png" alt="" /><span>mindvault<small>YOUR IDEAS, CONNECTED</small></span></a>
       <div className="nav-label">YOUR SPACE</div>
@@ -758,11 +758,32 @@ export default function App() {
           </button>
         ))}
       </nav>
-      <div className="sidebar-bottom"><span className="privacy-dot" /> Stored on this Mac <small>Learning prototype</small></div>
+      <div className="sidebar-bottom">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <rect x="5" y="10" width="14" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
+        </svg>
+        Stored on this Mac <small>Learning prototype</small>
+      </div>
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div><span className="micro">{view === 'evolution' ? 'MINDVAULT · VISUAL GUIDE' : 'YOUR SCREENSHOT LIBRARY'}</span><h1>{view === 'evolution' ? 'Product evolution' : view === 'categories' ? 'Manage categories' : view === 'actions' ? 'Actions' : view === 'analytics' ? 'Library analytics' : view === 'home' ? 'Your daily overview' : (view === 'library' || view === 'map') ? 'Your screenshot library.' : 'Ask your library.'}</h1></div><div className="topbar-actions"><button className="primary-button" onClick={startCapture} disabled={busy}>＋ Add screenshots</button><button className="plain-button" onClick={logout}>Sign out</button></div><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden onChange={event => uploadFiles(Array.from(event.target.files || []))} /></header>
+      <header className="topbar">
+        {home ? <h1>Today</h1> : <div>
+          <span className="micro">{view === 'evolution' ? 'MINDVAULT · VISUAL GUIDE' : 'YOUR SCREENSHOT LIBRARY'}</span>
+          <h1>{view === 'evolution' ? 'Product evolution' : view === 'categories' ? 'Manage categories' : view === 'actions' ? 'Actions' : view === 'analytics' ? 'Library analytics' : (view === 'library' || view === 'map') ? 'Your screenshot library.' : 'Ask your library.'}</h1>
+        </div>}
+        <div className="topbar-actions">
+          <button className="primary-button" onClick={startCapture} disabled={busy}>
+            <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 8h12M8 2v12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+            Add screenshots
+          </button>
+          {!home && <button className="plain-button" onClick={logout}>Sign out</button>}
+        </div>
+        <input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,.zip,application/zip" multiple hidden
+          onChange={event => uploadFiles(Array.from(event.target.files || []))} />
+      </header>
 
       <dialog ref={captureDialogRef} className="capture-dialog" aria-labelledby="capture-title" onClose={() => setCaptureOpen(false)}>
         <form method="dialog" className="capture-modal" onSubmit={event => { event.preventDefault(); if (uploadRef.current) { uploadRef.current.click() } }}>
@@ -792,31 +813,16 @@ export default function App() {
           onChange={() => setActivityVersion(v => v + 1)} onOpen={openSource} />
       </>}
 
-      {view === 'home' && <>
+      {home && <div className="home-content">
         <DailyBriefing api={api} refreshToken={`${briefingVersion}-${total}`} onOpen={openSource}
-          onActivity={() => setActivityVersion(v => v + 1)} />
-        {goals.length ? <GoalSuggestions api={api} goals={goals} librarySize={total}
+          onBrowse={() => navigate('library')} onActivity={() => setActivityVersion(v => v + 1)} />
+        <GoalSuggestions api={api} goals={goals} librarySize={total}
           refreshToken={goalVersion} onActivity={() => setBriefingVersion(v => v + 1)}
-          onOpen={openSource} onLinked={refreshLinks} /> : <section className="hero">
-          <div><span className="micro">YOUR IDEAS, KEPT CLOSE</span><h2>Save a screenshot.<br /><em>Find it when you need it.</em></h2><p>Choose the screenshots you want to keep. MindVault stores them on this Mac, reads their text, and makes them searchable.</p><button className="text-button" onClick={() => navigate('library')}>Browse your screenshots <span>→</span></button></div>
-          <img className="hero-orbit" src="/icons/mindvault.svg" width="180" height="180" alt="" />
-        </section>}
-        {!goals.length && <button type="button" className="text-button" onClick={() => {
-          navigate('library')
-          openGoalForm('goal')
-        }}>Create a goal for personalized suggestions →</button>}
-        <section className="stat-row"><div><strong>{total}</strong><span>screenshots saved</span></div><div><strong>{categoryCount}</strong><span>categories in use</span></div><div><strong>Local</strong><span>your library stays here</span></div></section>
+          onOpen={openSource} onLinked={refreshLinks}
+          onCreateGoal={() => { navigate('library'); openGoalForm('goal') }} />
         <TopicCards data={topicData} loading={topicLoading} error={topicError} onRefresh={loadTopics}
           onFeedback={saveTopicFeedback} onExploreTopic={id => navigate('map', id)} onOpenAsset={setPreviewId} />
-        <div className="section-title"><div><span className="micro">RECENTLY KEPT</span><h2>From your library</h2></div><button className="link-button" onClick={() => navigate('library')}>See everything →</button></div>
-        <div className="recent-grid">{assets.slice(0, 4).map(item => {
-          const title = item.title || titleFromText(item.extracted_text || '', item.original_name)
-          return <button className="recent-card" key={item.id} onClick={() => openSource({ id: item.id, title })}>
-            <img src={`/api/assets/${item.id}/image`} alt="" />
-            <span><strong>{title}</strong><small>{item.goal_name ? `${item.goal_kind}: ${item.goal_name}` : (item.category || 'Unsorted')}</small></span>
-          </button>
-        })}</div>
-      </>}
+      </div>}
 
       {['library', 'map', 'categories'].includes(view) && <div className="library-view-switch" role="group" aria-label="Library view">
         <button type="button" aria-pressed={view === 'library'} onClick={() => navigate('library')}>List</button>
@@ -908,8 +914,11 @@ export default function App() {
       {view === 'evolution' && <ProductEvolution api={api} askLibrary={askLibrary} librarySize={total}
         graph={topicLoading ? null : topicData} mapError={topicError} refreshGraph={loadTopics}
         onOpen={openSource} onBrowse={(term, category) => navigate('library', null, term, { category })} />}
-      <footer>{view !== 'evolution' && <button className="link-button story-link" onClick={() => navigate('evolution')}>Product evolution</button>}
-        MindVault · A local learning prototype · AI suggestions are interpretations, not your beliefs</footer>
+      <footer>
+        {view !== 'evolution' && <button className="link-button story-link" onClick={() => navigate('evolution')}>Product evolution</button>}
+        {home ? <button className="plain-button" onClick={logout}>Sign out</button>
+          : 'MindVault · A local learning prototype · AI suggestions are interpretations, not your beliefs'}
+      </footer>
     </main>
     </div>
   </ActionProvider>
