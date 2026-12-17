@@ -1,12 +1,12 @@
 # MindVault illustration prompts
 
-The built-in image generator created the artwork for the [illustrated product history](../product-evolution.md). The rice recipe, cooking time and result are fictional. The evaluation artwork uses counts from the [disposable test library](../next/api/eval/action_workflow.py). The illustrations contain no personal screenshots.
+The built-in image generator created the artwork for the [illustrated product history](../product-evolution.md). The rice recipe, cooking time and result are fictional. The Apply and Track evaluation uses counts from the [disposable test library](../next/api/eval/action_workflow.py). The category evaluation uses the [replay of past category choices](../product-evolution.md#product-evaluation). The illustrations contain no personal screenshots.
 
 The seven chapters share navy ink `#172c4d`, cobalt arrows `#3159c9`, pale blue fills `#eaf0fa` and orange highlights `#ff883e`. Use the image files as the definitive artwork. Reusing a prompt can change the lettering or composition. Check each output against the chapter text and app controls.
 
 ## December 15, 2026 update
 
-Paths below start at the repository root. The updated overview and capability map use the earlier files from Git revision `d69c731` as references.
+Paths below start at the repository root. The updated overview uses the earlier file from Git revision `d69c731` as references.
 
 ### product-evolution.png
 
@@ -50,30 +50,66 @@ Two roomy side-by-side equal frames in the center, joined by a single blue right
 Along the bottom show the same adorable smiling white robot with orange ears pointing at a blue-outlined bubble that says only "You decide if this result should change future suggestions." Do not include any other text or numbers.
 ```
 
+## MindVault app theme for the December 15 snapshot
+
+The capability map and both product evaluations retain the original evaluation date, wording and figures. The active light theme in `next/web/src/styles.css` uses a `#f4f7fb` canvas, white surfaces, `#172333` ink, `#e1e7f0` lines and `#3159c9` controls. The illustrations pair these surfaces and cobalt accents with the guide’s navy and the orbit icon’s orange. Treat the generated palette as a visual approximation.
+
+Check all three images at 1536 × 1024. Seven capabilities are implemented and Challenge is on hold. The sample library has four reviewed actions, two distinct screenshots and zero quick Applied marks. The replay of 30 named category choices produced 25 strong matches, five misses and no incorrect strong matches. Accuracy on new uploads and testing on a physical iPhone remain open.
+
 ### mindvault-capabilities.png
 
-Reference image `mindvault-capabilities.png`
+Use `mindvault-capabilities.png` from revision `1af5a2c` as the first image and `next/web/public/icons/mindvault-180.png` as the second.
 
 ```text
-Update this specific MindVault capability map at the same 3:2 landscape aspect, warm cream background, beautiful grainy screenprinted illustrations and bold navy typography. Keep the MindVault logo, title, subtitle, the date "December 15, 2026", upper "Implemented" heading and ALL FOUR upper illustrations and their labels and captions unchanged. Revise ONLY the bottom half under the horizontal dividing line as follows.
-Use four equal columns at the bottom aligned to the four upper columns. Add a matching teal check and teal heading "Implemented" spanning the first three columns. First column shows two landscape photos with a connecting dotted line and linked dots. Heading "Connect", caption "Find related ideas". Second shows the reference pencil and checklist. Heading "Apply", caption "Create an action". Third shows the reference notebook with a clock. Heading "Track", caption "Review the result". A thin vertical rule separates the rightmost column from the other three. Rightmost column has blue heading "On hold" with a hollow circle, the reference question mark and two pictures, heading "Challenge", caption "Spot conflicting claims". Keep captions navy, all copy spelled verbatim with no additional words, no cropping and no old lower labels like In progress or Planned. All eight illustrated concepts and their short text must be fully visible.
+Restyle the first reference into the MindVault app's visual language. Preserve the exact content and alignment of that specific graphic. Landscape 3:2, 1536 by 1024, a polished editorial product visual for a large screen. Use the second reference, the app icon, as the brand mark at top left: reproduce its circular dark navy disk with an eight-spoke orange asterisk, fine concentric blue orbital tracks and small cobalt and orange dots. No square tile. To its right, the bold wordmark "MindVault" in dark navy with the subtitle underneath. Small dark slate "December 15, 2026" at upper right. Keep a generous inset from the canvas edges.
+Use the actual app theme throughout. Very light ice-blue #f4f7fb page background, white surfaces separated by soft hairline #dce4f1 blue-gray dividers and gently rounded corners. Rich dark navy #172c4d for high-contrast headings and slate #40516b for captions. Bold, clean, modern humanist sans type like Manrope and DM Sans with careful spacing. Strong cobalt #3159c9 for the section labels and checks, light periwinkle #eaf0fa accents. Vivid orange #ff883e sparingly for checkmarks or small details. Replace the original cream paper, mint, teal, green, yellows and grain completely. Neat dimensional flat vector illustrations in blue tones with crisp cobalt outlines and orange details, a very subtle connecting pale blue orbital curve with a few dots behind the illustrations. Keep each column centered and evenly spaced, consistent text baselines. Flat front view. All text must be legible with exact spelling, numbers, punctuation and case. No other words, decorations, navigation or branding.
+Subtitle "From saved screenshots to action". Show eight capabilities in two rows, with precisely four columns per row. One cobalt check icon then "Implemented" above the whole first row. Top row left to right, illustration then bold heading then one caption per column:
+1. Photos and a target with an orange arrow. "Recommend" / "Rank ideas for a goal"
+2. Sunrise photo and an orange-rim clock. "Resurface" / "Bring back forgotten saves"
+3. A photo and two feedback speech bubbles with a blue thumbs up and orange thumbs down. "Learn" / "Adapt to feedback"
+4. A cobalt photo folder and a magnifying glass with a bar chart. "Library analytics" / "Show coverage and usage"
+Bottom row. The second blue check and "Implemented" apply to only the first THREE columns. Left to right:
+1. Two images linked by dots. "Connect" / "Find related ideas"
+2. A checklist with an orange pencil. "Apply" / "Create an action"
+3. An open journal with a progress line and clock. "Track" / "Review the result"
+4. Put this final column on the far right in its own pale blue panel separated by a vertical divider. Label it with an empty circle and "On hold" in blue, next show an orange question mark between opposing pictures and arrows, then "Challenge" / "Spot conflicting claims". Keep that final status clearly distinct. Only render the quoted text. Omit numbering and slashes.
 ```
 
 ### product-evaluation-actions.png
 
-Reference image `product-evaluation.png`
+Use `product-evaluation-actions.png` from revision `1af5a2c` as the first image and `next/web/public/icons/mindvault-180.png` as the second.
 
 ```text
-Create a companion illustration for MindVault's Apply and Track product evaluation in this exact same cream 3:2 landscape graphic series. Keep the top logo, wordmark "MindVault", subtitle "Product evaluation" and date "December 15, 2026" as is. Keep the navy type, teal check, orange accents and soft screen-printed editorial illustrations. Replace ALL other original text and illustrations. Follow the copy below exactly, with no other words or numbers.
-Teal check and heading "Apply and Track in a test library"
-Show four equal columns with illustrations on a shared light blue flowing line, matching the style of the reference. Each has a heading and a short caption below. From left to right:
-A checklist and pencil. "Task" then "Plan the next step".
-A forked signpost with one checked path. "Decision" then "Make a choice".
-A sheet of writing with a pen. "Draft" then "Prepare a message".
-A tiny green cutting rooting in a glass. "Experiment" then "Try a new idea".
-Thin blue horizontal rule. Navy heading "Results with sample data"
-Underneath, three large, clearly spaced colored numerical metrics (one number per column, in order): large teal "4" above "Actions reviewed", large blue "2" above "Distinct screenshots", large orange "0" above "Quick Applied marks".
-Bottom light-blue band with orange clipboard and check. Bold label "Next check" over "Try a review on iPhone and see if the timing helps." The bottom copy and all headings must fit comfortably and be spelled correctly. Do not show any category or accuracy statistics from the previous example.
+Restyle the first reference into the MindVault app's visual language. Preserve the exact content and alignment of that specific graphic. Landscape 3:2, 1536 by 1024, a polished editorial product visual for a large screen. Use the second reference, the app icon, as the brand mark at top left: reproduce its circular dark navy disk with an eight-spoke orange asterisk, fine concentric blue orbital tracks and small cobalt and orange dots. No square tile. To its right, the bold wordmark "MindVault" in dark navy with the subtitle underneath. Small dark slate "December 15, 2026" at upper right. Keep a generous inset from the canvas edges.
+Use the actual app theme throughout. Very light ice-blue #f4f7fb page background, white surfaces separated by soft hairline #dce4f1 blue-gray dividers and gently rounded corners. Rich dark navy #172c4d for high-contrast headings and slate #40516b for captions. Bold, clean, modern humanist sans type like Manrope and DM Sans with careful spacing. Strong cobalt #3159c9 for the section labels and checks, light periwinkle #eaf0fa accents. Vivid orange #ff883e sparingly for checkmarks or small details. Replace the original cream paper, mint, teal, green, yellows and grain completely. Neat dimensional flat vector illustrations in blue tones with crisp cobalt outlines and orange details, a very subtle connecting pale blue orbital curve with a few dots behind the illustrations. Keep each column centered and evenly spaced, consistent text baselines. Flat front view. All text must be legible with exact spelling, numbers, punctuation and case. No other words, decorations, navigation or branding.
+Subtitle "Product evaluation". Cobalt check icon with bold section label "Apply and Track in a test library". Four equal columns with illustrations then bold headings then captions. From left to right:
+1. Clipboard with a checked box and an orange pencil. "Task" / "Plan the next step"
+2. A forked signpost with a check on one direction. "Decision" / "Make a choice"
+3. A page with writing and a pen. "Draft" / "Prepare a message"
+4. A fresh seedling with blue leaves and visible roots in a glass. "Experiment" / "Try a new idea"
+Below a soft divider, a heading "Results with sample data" then three columns of very large, bold metrics above their precise labels. First cobalt "4" over "Actions reviewed", next cobalt "2" over "Distinct screenshots", last navy "0" over "Quick Applied marks". End with a full-width pale blue rounded band with a checked clipboard illustration on the left and the bold label "Next check" above the complete sentence "Try a review on iPhone and see if the timing helps." Only render the quoted text. Omit numbering and slashes.
+```
+
+### product-evaluation.png
+
+Use `product-evaluation.png` from revision `1af5a2c` for the content, the restyled `product-evaluation-actions.png` above for the design and `next/web/public/icons/mindvault-180.png` for the logo. Supply them in that order.
+
+```text
+Restyle the first reference image, the four category features evaluation, as a companion page to the second reference image, the Apply and Track evaluation. Use the second image as the exact layout, visual design and typography template. Use the third reference as the MindVault icon. Produce one finished 3:2 landscape infographic, 1536 by 1024 pixels. Preserve every word, all punctuation, numbers and capitalization in the FIRST graphic. The content of the second image is only a style guide.
+
+Match the second image's pale ice-blue #f4f7fb page, white rounded panels with hairline blue-gray borders, rich navy #172c4d ink, slate captions, bold cobalt #3159c9 labels and bright orange #ff883e accents, and modern humanist sans type like Manrope and DM Sans. Match the same visual proportions and margins as the second image throughout. Clean blue dimensional vector illustrations with crisp cobalt outlines, small orange details, pale blue oval shadows and a delicate pale blue orbital curve with occasional blue and orange dots connecting all four illustrations behind them. No teal, green, golden yellow, cream tint, paper, texture or grain.
+
+Keep the header of the SECOND image identical. Top left, orbit mark with a navy center disk, orange eight-spoke asterisk and fine circular blue orbits, then the big navy wordmark "MindVault" and the slate subtitle "Product evaluation" beneath. Top right "December 15, 2026".
+
+First large white panel with a round cobalt circle and white check followed by the bold cobalt heading "Four category features implemented". In one row, four evenly spaced columns, each with a large illustration, bold cobalt title and a centered slate two-line caption. Align title baselines. Fit all words comfortably. From left to right:
+1. Blue folders, curved arrow to a white archive box with blue lid. "Manage categories" / "Rename, merge or archive while keeping feedback."
+2. Three light blue keyword tags with checkmarks and an orange pencil. "AI keywords" / "Choose which local AI suggestions to save."
+3. A blue folder with a white settings panel, two sliders and a circular blue check. "Adaptive rules" / "2 of 6 categories qualified. Both kept the standard rule."
+4. Three small overlapping landscape photos in different shades of blue with a magnifying glass in front. "Discover topics" / "5 groups proposed across 80 screenshots."
+
+Second white panel with bold dark navy heading "Replay of 30 past category choices". Three large metrics centered in three columns divided by two fine vertical lines as in reference two. Cobalt "25" above "Strong matches", cobalt "5" above "Missed matches", dark navy "0" above "Incorrect strong matches". Keep all three metric captions on one line each, in bold dark slate.
+
+Full-width pale periwinkle rounded footer band. On the left, the same small blue outlined clipboard with an orange check as reference two. Next to it the cobalt heading "Next steps" above the complete sentence "Measure accuracy on new uploads and test all four features on an iPhone." Fit this entire sentence in the band, dark slate, on one line at a slightly smaller size if needed. Preserve the safe margins. Only render the quoted copy, no quotes, slashes, list numbers, or additional words.
 ```
 
 ## Earlier artwork
