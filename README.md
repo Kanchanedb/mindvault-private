@@ -2,6 +2,8 @@
 
 MindVault helps you find a screenshot, check an answer against the original, and put the idea to use. Save a plan with its sources and come back later to record what happened. Your library stays on your Mac.
 
+OCR extracts editable text on import. [Optional local vision](next/README.md#local-vision) reads the image itself and proposes a description, topics and possible titles. Visual clues help organize the library. A saved category can help retrieve a screenshot. For factual answers, Ask checks screenshot text, notes and linked goals or projects. [See what reaches the answer](next/api/tests/test_vision_evidence.py).
+
 ## Project status
 
 The **current MindVault app** is the React/Vite + FastAPI implementation under `next/`. Its local-network mode serves the built interface and API over HTTPS from the Mac and supports Safari on the same home Wi-Fi after one-time certificate trust and owner sign-in. PostgreSQL, screenshot files, OCR, embeddings, and model inference remain on the Mac. See [current app instructions](next/README.md).
