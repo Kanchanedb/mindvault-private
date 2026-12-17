@@ -1,4 +1,8 @@
-# Publishing a MindVault weekly submission
+# MindVault portfolio and LinkedIn drafts
+
+For proactive LinkedIn drafts, start with [the private writer guide](PRIVATE_DRAFTS.md). Run `python3 portfolio/draft_queue.py scan` from the MindVault checkout. The writer can work from local changes without a submission, a commit or a release. Find each editable post under `portfolio/linkedin-drafts/` on this Mac. Only the owner decides what to share.
+
+## Publishing a MindVault weekly submission
 
 The portfolio's Build in Public section reads the public `feed.json` on the `portfolio-archive` branch. The app and the portfolio remain separate. There are no new app dependencies, personal tokens or Site deployment credentials.
 
@@ -11,7 +15,7 @@ The workflow can also be rerun manually on main. It requires GitHub Actions and 
 
 Text sections are arrays of strings. Each documentation link uses `{"label": "...", "url": "https://..."}`. Demo, repository and release use the same object or null. Each decision uses `{"decision": "...", "tradeoff": "..."}`.
 
-## Builder ledger and LinkedIn drafts
+## Builder ledger for finalized submissions
 
 The same publishing run also prepares a review copy under **Releases → MindVault builder ledger and LinkedIn drafts**. Sign in with write access to the repository. Keep that release unpublished. Its Markdown attachments contain one draft per ISO week, decision notes and links to the source commits. Nothing is sent to LinkedIn. A later finalized entry in the same week creates another edition. Existing editions are retained. If the drafting step fails after the public archive was saved, rerun the workflow to catch up.
 
