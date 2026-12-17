@@ -58,7 +58,7 @@
 
 **Trade-off** The Mac now needs several services. Choosing the native index kept the vector store local and avoided a hosted search dependency.
 
-**Evidence** The [workshop plan](saturday-plan.md) records the target. The [initial snapshot](https://github.com/Kanchanedb/mindvault/commit/caff988ca11dfe294d648895f9217a474875a3c6) contains the replacement and the retired prototype.
+**Evidence** The [workshop plan](saturday-plan.md) records the target. The [initial snapshot](https://github.com/Kanchanedb/mindvault-private/commit/caff988ca11dfe294d648895f9217a474875a3c6) contains the replacement and the retired prototype.
 
 ### 04 · Bring the Mac library to iPhone Safari
 
@@ -70,7 +70,7 @@
 
 **Trade-off** The Mac must be awake and reachable. The owner reported that the Wi-Fi IP address worked when the local hostname did not. Native iOS capture and remote access remain future work.
 
-**Evidence** The owner confirmed access by IP. The [December 13 access notes](https://github.com/Kanchanedb/mindvault/commit/8bbd2236242347fa4a04bb35b9808e99876db97c) and [launch script](next/scripts/run-local-network.sh) record the setup.
+**Evidence** The owner confirmed access by IP. The [December 13 access notes](https://github.com/Kanchanedb/mindvault-private/commit/8bbd2236242347fa4a04bb35b9808e99876db97c) and [launch script](next/scripts/run-local-network.sh) record the setup.
 
 ### 05 · Tell the owner what an upload actually did
 
@@ -101,7 +101,7 @@
 
 **Trade-off** A screenshot has one filed category and one optional goal or project link. It can still be relevant to several topics.
 
-**Evidence** The [organization change](https://github.com/Kanchanedb/mindvault/commit/72b515312ab1016d25aa4427fea395e45297901a) and [filter tests](next/api/tests/test_topic_search.py) record how linked-only browsing works.
+**Evidence** The [organization change](https://github.com/Kanchanedb/mindvault-private/commit/72b515312ab1016d25aa4427fea395e45297901a) and [filter tests](next/api/tests/test_topic_search.py) record how linked-only browsing works.
 
 ### 07 · Make review, identity and provenance understandable
 
@@ -113,7 +113,7 @@
 
 **Trade-off** More explicit labels take space. They make the distinction between a saved source, a model suggestion and an owner choice visible.
 
-**Evidence** The [interface and branding checkpoint](https://github.com/Kanchanedb/mindvault/commit/72b515312ab1016d25aa4427fea395e45297901a) precedes the later split between category confirmation and full screenshot review.
+**Evidence** The [interface and branding checkpoint](https://github.com/Kanchanedb/mindvault-private/commit/72b515312ab1016d25aa4427fea395e45297901a) precedes the later split between category confirmation and full screenshot review.
 
 ### 08 · Move beyond one pair of similar images
 
@@ -125,7 +125,7 @@
 
 **Trade-off** Similarity suggests shared subject matter. Repeated images can dominate a cluster, and a threshold can exclude a useful neighbor.
 
-**Evidence** The [topic map milestone](https://github.com/Kanchanedb/mindvault/commit/c7c7d356067f279f8f071894d011d5de05648a6d) and [grouping rules](next/api/app/topics.py) show how the library expanded beyond pairs.
+**Evidence** The [topic map milestone](https://github.com/Kanchanedb/mindvault-private/commit/c7c7d356067f279f8f071894d011d5de05648a6d) and [grouping rules](next/api/app/topics.py) show how the library expanded beyond pairs.
 
 ### 09 · Keep a record of the build as it changes
 
@@ -156,7 +156,7 @@
 
 **Trade-off** Verification can withhold an answer when evidence is weak. Theme summaries are interpretations, and individual facts still need support.
 
-**Evidence** The [grounded retrieval milestone](https://github.com/Kanchanedb/mindvault/commit/31747e0db9e920e613dea1e452e59b3c09fe8379) includes the [recipe and evidence cases](next/api/eval/ask_quality.py). The December 15 local rerun passed all 13 authored cases.
+**Evidence** The [grounded retrieval milestone](https://github.com/Kanchanedb/mindvault-private/commit/31747e0db9e920e613dea1e452e59b3c09fe8379) includes the [recipe and evidence cases](next/api/eval/ask_quality.py). The December 15 local rerun passed all 13 authored cases.
 
 ### 11 · Find related material even when nothing was filed
 

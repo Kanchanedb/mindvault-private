@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-REPO = "Kanchanedb/mindvault"
+REPO = "Kanchanedb/mindvault-private"
 SITE = "https://kanchan-mohitey.kanchan-mohitey.chatgpt.site/build-in-public/mindvault/"
 TAG = "mindvault-builder-ledger"
 TITLE = "MindVault builder ledger and LinkedIn drafts"
