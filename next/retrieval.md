@@ -175,7 +175,7 @@ combined score = 0.4 / (60 + keyword rank) + 0.6 / (60 + semantic rank)
 
 [Visual retrieval](api/app/visual_retrieval.py) searches saved descriptions, topics and possible titles. One-word queries require that word. Longer queries require two distinct matching stems covering at least half the search terms. A compatible separate vector can also qualify at cosine similarity 0.70 or above. Both paths reuse the query from the text search. No new image scan runs during search.
 
-Each qualifying image adds one contribution of `weight / (60 + visual rank)`. The weight is 0.5 for a single partial signal, 0.7 for full word coverage and 0.8 when both words and similarity qualify. The API merges by original ID and gives all-term text matches first priority whenever visual hits are present. Without a visual hit, the text ranking stays unchanged. Topic search, Map and recommendations retain their own rules.
+Each qualifying image adds one contribution of `weight / (60 + visual rank)`. The weight is 0.5 for a single partial signal, 0.7 for full word coverage and 0.8 when both words and similarity qualify. The API merges by original ID. All-term text matches take first priority even when no visual candidates qualify. A qualifying visual match on at least two stems gets priority over partial text alone when a keyword hit or visual similarity also supports it. Within each text group, a visually supported leader of both text rankings comes first, followed by other supported candidates and then the remaining results. Rank scores order candidates within those groups. See the [paired evaluation](https://github.com/Kanchanedb/mindvault/blob/main/docs/evaluation-results.md#ranking-replay). Topic search, Map and recommendations retain their own rules.
 
 ### Worked ranking example without visual matches
 
@@ -183,12 +183,12 @@ Suppose screenshot A matches all the query words. The semantic cutoff becomes 0.
 
 | Screenshot | Keyword rank | Semantic rank | Cosine similarity | Combined score | Final position |
 |---|---:|---:|---:|---:|---:|
-| A, all terms | 1 | 3 | 0.51 | 0.00656 | 3 |
-| B, some terms and similar meaning | 2 | 2 | 0.71 | 0.01613 | 1 |
-| C, similar meaning alone | — | 1 | 0.79 | 0.00984 | 2 |
+| A, all terms | 1 | 3 | 0.51 | 0.00656 | 1 |
+| B, some terms and similar meaning | 2 | 2 | 0.71 | 0.01613 | 2 |
+| C, similar meaning alone | — | 1 | 0.79 | 0.00984 | 3 |
 | D, no matching words | — | 4 | 0.50 | — | Excluded |
 
-B receives both contributions. A keeps only its keyword score. C outranks A because the semantic rank carries more weight. Ties use higher semantic similarity, then higher keyword score, then more recent import.
+A takes first place because it matches every term, even though its text similarity misses the 0.52 cutoff. B receives both contributions and outranks C within the remaining results. Ties use higher semantic similarity, then higher keyword score, then more recent import.
 
 **Now apply a category filter.** Suppose B and D belong to the selected category. A and C belong elsewhere. The result is B alone. A triggered the stricter 0.52 cutoff before the category filter ran, so D already dropped out. Filtering out A does not lower the cutoff or bring D back.
 

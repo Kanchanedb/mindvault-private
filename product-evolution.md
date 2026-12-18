@@ -417,6 +417,23 @@
 
 </details>
 
+<details>
+<summary><strong>29 · Investigate ranking failures</strong> · Equal scores can hide different misses.</summary>
+
+### 29 · Protect agreement between retrieval signals
+
+*Dec 17 · Search · Verified*
+
+**Trigger** Ask and Library each missed two targets in their top five. Only the text miss was shared. A separate leader of both text rankings had fallen to third.
+
+**Decision** Make all-term text priority consistent. Protect a shared text leader with supporting visual words. Give multiword visual hits priority when corroborated by a keyword hit or visual similarity. Keep candidate limits and citation rules unchanged.
+
+**Trade-off** The reconstructed queries matched earlier aggregate scores. The original phrase files were removed, and performance on independently written queries is unmeasured.
+
+**Evidence** The [ranking tests](next/api/tests/test_ranking_replay.py) reproduce the failures with invented data. The [anonymized replay](https://github.com/Kanchanedb/mindvault/blob/main/docs/evaluation-results.md#ranking-replay) improved first hits from 141 to 151 and top-five hits from 157 to 159 on both paths.
+
+</details>
+
 ## Decisions still open
 
 <details>
