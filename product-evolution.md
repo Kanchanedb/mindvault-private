@@ -434,6 +434,23 @@
 
 </details>
 
+<details>
+<summary><strong>30 · Write searches from memory</strong> · Collect the wording before showing the originals.</summary>
+
+### 30 · Separate human search intent from model descriptions
+
+*Dec 17 · Evaluation · Ready for input*
+
+**Trigger** The revised ranking found all 159 development targets in the top five. I had used those searches to investigate failures. Would that improvement carry over to my own words?
+
+**Decision** Open Search evaluation in the app footer. Lock 12 searches from memory, then select all acceptable originals in a gallery without rankings. Compare the earlier and revised orders for both Library and Ask before generating any answer.
+
+**Trade-off** The owner writes and judges the searches. Unidentified cases stay in the totals and receive zero credit on both sides. This pilot can reveal failures on one familiar library.
+
+**Evidence** The [collection tests](next/api/tests/test_human_evaluation.py) and [paired ranking tests](next/api/tests/test_evaluation_ranking.py) passed with invented inputs. The [public protocol](https://github.com/Kanchanedb/mindvault/blob/main/docs/human-evaluation.md) records what will be measured. Human results are pending.
+
+</details>
+
 ## Decisions still open
 
 <details>
